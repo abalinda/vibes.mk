@@ -1,8 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
-import { SignInButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { getSavedPosts } from "@/app/actions/bookmarks";
 import { CategoryNav, NavBar } from "@/app/_components/navigation";
+import { PageSignIn } from "@/app/_components/page-sign-in";
 import { SavedList } from "../saved-list";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +24,7 @@ export default async function SavedPage() {
         {!userId ? (
           <>
             <p className="mb-5">Најави се за да ги видиш зачуваните вести.</p>
-            <SignInButton mode="modal">
-              <button className="border border-ink bg-accent px-5 py-3 font-semibold text-black hover:underline">Најави се</button>
-            </SignInButton>
+            <PageSignIn />
           </>
         ) : saved === null ? (
           <p role="alert">Не успеавме да ги вчитаме зачуваните вести. <a href="/profil/zacuvano" className="font-semibold underline">Пробај повторно</a></p>

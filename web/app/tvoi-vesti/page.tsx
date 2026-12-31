@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { SignInButton } from "@clerk/nextjs";
+import { PageSignIn } from "../_components/page-sign-in";
 import { resolveUserId } from "@/lib/dev-user";
 import { db } from "@/lib/db";
 import { rankPosts, profileShares, FEED_FETCH_LIMIT } from "@/lib/personalization";
@@ -31,11 +31,7 @@ const SignedOutPitch = () => (
     <p className="text-sm text-muted mb-6 max-w-sm mx-auto">
       Најави се за да избереш кои теми ќе ги следиш.
     </p>
-    <SignInButton mode="modal">
-      <button className="inline-flex items-center gap-3 border border-line bg-accent text-black px-6 py-3 text-[11px] font-black uppercase tracking-[0.3em] shadow-[6px_6px_0_var(--shadow)] transition-all hover:-translate-y-0.5 hover:shadow-[10px_10px_0_var(--shadow)]">
-        Најави се
-      </button>
-    </SignInButton>
+    <PageSignIn />
   </div>
 );
 

@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
-import { SignInButton, UserProfile } from "@clerk/nextjs";
+import { UserProfile } from "@clerk/nextjs";
+import { PageSignIn } from "../_components/page-sign-in";
 import { db } from "@/lib/db";
 import { profileShares } from "@/lib/personalization";
 import { getJars, ensurePersonalizationTables } from "@/lib/personalization-db";
@@ -60,11 +61,7 @@ export default async function ProfilePage() {
         <div className="max-w-xl mx-auto px-5 pt-16 text-center border-2 border-dashed border-line-soft rounded-xl bg-surface-2 py-16 mt-8">
           <h1 className="font-serif text-3xl font-black text-ink mb-3">Профил</h1>
           <p className="text-sm text-muted mb-6">Најави се за да го видиш твојот профил.</p>
-          <SignInButton mode="modal">
-            <button className="inline-flex items-center gap-3 border border-line bg-accent text-black px-6 py-3 text-[11px] font-black uppercase tracking-[0.3em] shadow-[6px_6px_0_var(--shadow)] transition-all hover:-translate-y-0.5">
-              Најави се
-            </button>
-          </SignInButton>
+          <PageSignIn />
         </div>
       </main>
     );
