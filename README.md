@@ -1,4 +1,4 @@
-# Macedonian Vibes News 📰
+# Vibes.mk 📰
 
 [![Cloudflare Workers](https://img.shields.io/badge/Host-Cloudflare_Workers-F38020?logo=cloudflare)](https://workers.cloudflare.com/)
 [![OpenNext](https://img.shields.io/badge/Adapter-OpenNext-000000?logo=next.js)](https://opennext.js.org/)
