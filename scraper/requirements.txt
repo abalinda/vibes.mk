@@ -1,6 +1,6 @@
-feedparser
-requests
-python-dotenv
-cloudscraper
-beautifulsoup4
-schedule
+feedparser==6.0.14
+requests==2.34.2
+urllib3>=2.3,<3
+python-dotenv==1.2.5
+beautifulsoup4==4.15.0
+schedule==1.2.2

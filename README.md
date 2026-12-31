@@ -41,14 +41,14 @@ Browser/PWA ─┬─ Cloudflare Workers (Next.js 16, nodejs_compat)
       boat.dev VPS (Docker container `scraper`)
       run_local.py (daemon, health server on 7860, localhost-only)
         └─ scraper_local.py  process_feeds()
-             ├─ cloudscraper + feedparser
+             ├─ requests + feedparser
              ├─ curator_claude.py (Claude Max OAuth via Claude Code CLI)
              └─ batch insert + featured_slots rotation
 ```
 
 ### Data Model (D1)
 
-Full schema and indexes: `web/migrations/0001_init.sql`.
+Full schema and indexes: `web/migrations/`.
 
 - **`posts`**: `id`, `title`, `link`, `source`, `category`, `teaser`, `summary`, optional `content`, `image_url`, `published_at`, `scraped_at`, `clicks`, `updated_at`, `good_vibes` (1 = homepage-eligible, 0 = archive-only; auto-created by scraper with `DEFAULT 1`).
 - **`featured_slots`**: one row per hero slot — `slot_id` (`main`, `tech`, `culture`, `lifestyle`, `business`, `sports`), `label`, `post_id`, `locked_until`, `updated_at`, `manual_override`, `admin_choice`.
@@ -82,7 +82,7 @@ Full schema and indexes: `web/migrations/0001_init.sql`.
 
 `process_feeds()` in `scraper_local.py` is the entry point:
 
-1. Fetch each feed (cloudscraper) → parse (feedparser) → take up to `ENTRIES_PER_FEED` (default 4) entries.
+1. Fetch each feed (requests) → parse (feedparser) → take up to `ENTRIES_PER_FEED` (default 4) entries.
 2. Deduplicate by link + fuzzy title (`SequenceMatcher`, threshold 0.9, seeded from recent DB titles).
 3. AI budget queue — at most `MAX_AI_ARTICLES_PER_RUN` (default 100) articles sent to the curator per run. There is **no pre-LLM keyword filter**: every queued article is judged by the model.
 4. Curator classifies: **accept + `good_vibes=true`** (homepage tier) / **accept + `good_vibes=false`** (archive-only) / **reject** (dropped).
@@ -115,7 +115,7 @@ The `good_vibes` column is auto-created by the scraper with `DEFAULT 1` so all l
 
 ### Production deployment (boat.dev VPS, since 31 Dec 2026)
 
-- Runs as a Docker Compose service (container `scraper`) on a **private boat.dev VPS** shared with other work: config in `scraper/docker-compose.yml`, image built from `scraper/Dockerfile` (Python 3.11 + Node 20 + Claude Code CLI), 1.5 GB memory cap, `restart: unless-stopped`, port 7860 bound to localhost only (healthcheck; nothing exposed publicly).
+- Runs as a Docker Compose service (container `scraper`) on a **private boat.dev VPS** shared with other work: config in `scraper/docker-compose.yml`, image built from `scraper/Dockerfile` (Python 3.11 + Node 22 + Claude Code CLI), 1.5 GB memory cap, `restart: unless-stopped`, port 7860 bound to localhost only (healthcheck; nothing exposed publicly).
 - Secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `DB_API_TOKEN`) live in an `.env` next to the compose file on the box — never in git. `DB_API_TOKEN` must match the `API_TOKEN` secret of the `vibes-db-api` Worker.
 - Redeploy = `boat push <box id> scraper --to /home/user/vibes-scraper`, then `docker compose up -d --build` there. The Telegram ops bot (`ops/scraper-bot.py`) has not been set up on this box yet.
 - The former **HuggingFace Space** (`vibesmk/scraper_claude_test`) is **paused and deprecated**. Do not unpause it — two instances would both rotate the hero slots and double-spend Claude usage.
@@ -163,7 +163,7 @@ macedonian-vibes-news/
 │   ├── curator_claude.py       # Claude Max curator (the only curator)
 │   ├── logger.py               # Structured JSONL logging
 │   ├── run_local.py            # Daemon: health server (7860) + 15-min schedule
-│   ├── Dockerfile              # Node 20 + claude CLI + Python 3.11
+│   ├── Dockerfile              # Node 22 + claude CLI + Python 3.11
 │   ├── benchmark.py            # Model-latency benchmark (not a test suite)
 │   ├── TRIAL_SETUP.md          # How to run the Claude curation trial
 │   └── requirements.txt

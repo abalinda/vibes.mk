@@ -25,7 +25,7 @@ for hero slots.
 import json
 import os
 import subprocess
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from dotenv import load_dotenv
 
@@ -55,6 +55,7 @@ CLAUDE_FLAGS = [
     "--tools", "", "--disallowedTools", "mcp__*", "--strict-mcp-config",
     "--setting-sources", "", "--disable-slash-commands",
     "--permission-mode", "dontAsk", "--no-session-persistence",
+    "--system-prompt", "You are an editor for a Macedonian news site. Reply with JSON only.",
 ]
 CLAUDE_ENV_KEYS = (
     "PATH", "HOME", "LANG", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
@@ -96,9 +97,9 @@ def _generate_with_claude(prompt: str, timeout_s: int = CLAUDE_TIMEOUT_S) -> str
     )
 
     if proc.returncode != 0:
-        # Surface stderr so the very first failed run tells us exactly what to fix.
+        # The CLI reports API errors (expired token, usage limit) on stdout.
         raise RuntimeError(
-            f"claude CLI exited {proc.returncode}: {(proc.stderr or '').strip()[:400]}"
+            f"claude CLI exited {proc.returncode}: {(proc.stderr or proc.stdout or '').strip()[:400]}"
         )
 
     stdout = (proc.stdout or "").strip()
@@ -118,6 +119,7 @@ def _generate_with_claude(prompt: str, timeout_s: int = CLAUDE_TIMEOUT_S) -> str
         result = envelope.get("result")
         if not result:
             raise RuntimeError(f"claude CLI envelope had no result: {stdout[:400]}")
+        log_event("claude_usage", {"model": CLAUDE_MODEL, "usage": envelope.get("usage")})
         return str(result).strip()
 
     # Unexpected shape (e.g. a bare string/array) — treat raw stdout as the answer.
@@ -198,14 +200,31 @@ Rules:
 """.strip()
 
 
+def _parse_results(raw_text: str) -> List[Any]:
+    """The "results" list from Claude's reply, ignoring any text or code fence around the JSON."""
+    parsed = json.loads(raw_text[raw_text.find("{") : raw_text.rfind("}") + 1])
+    results = parsed.get("results")
+    if not isinstance(results, list):
+        raise ValueError('no "results" list')
+    return results
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
 def analyze_news_batch(
     articles: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
-    """Curate a batch of articles with Claude. Every article reaches the model (no pre-filter)."""
+) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """Curate a batch with Claude. Returns (accepted articles, links it rejected).
+
+    Raises if Claude fails or its reply can't be read. Articles missing from the reply are in
+    neither list, so the next run tries them again.
+    """
     global _consecutive_failures
 
     if not articles:
-        return []
+        return [], []
 
     log_event(
         "curator_batch_received",
@@ -234,18 +253,6 @@ def analyze_news_batch(
         )
         queued_articles.append(article)
 
-    if not queued_articles:
-        return []
-
-    log_event(
-        "curator_input",
-        {
-            "engine": "claude",
-            "count": len(queued_articles),
-            "articles": [_article_summary_for_log(a) for a in queued_articles],
-        },
-    )
-
     prompt = _build_prompt(payload)
 
     # ---- Call Claude; on failure, count toward exhaustion so the run eventually gives up ----
@@ -272,41 +279,31 @@ def analyze_news_batch(
             raise ModelExhaustedError(
                 f"Claude CLI failed {_consecutive_failures} times in a row."
             ) from err
-
-        return []
-
-    # ---- Parse (strip code fences, tolerate junk) ----
-    if not raw_text or not raw_text.strip():
-        log_event("curator_empty_response", {"engine": "claude"})
-        print("⚠️ Claude returned empty response; skipping batch.")
-        return []
-
-    if raw_text.startswith("```"):
-        raw_text = (
-            raw_text.removeprefix("```json").removeprefix("```").rstrip("`").strip()
-        )
+        raise
 
     try:
-        parsed = json.loads(raw_text)
-    except json.JSONDecodeError as parse_err:
+        results = _parse_results(raw_text)
+    except (ValueError, AttributeError) as parse_err:
         log_event(
             "curator_parse_error",
             {"engine": "claude", "error": str(parse_err), "raw": raw_text[:500]},
         )
-        print(f"⚠️ Claude parse error: {parse_err}")
-        print(f"⚠️ Raw response (first 200 chars): {raw_text[:200]}")
-        return []
+        raise ValueError(f"Claude's reply could not be read: {parse_err}") from parse_err
 
-    results = parsed.get("results", []) if isinstance(parsed, dict) else parsed
     final_articles: List[Dict[str, Any]] = []
     rejected_count = 0
     good_vibes_count = 0
     rejected_details: List[Dict[str, Any]] = []
+    judged: set[int] = set()
 
     for item in results:
-        idx = item.get("id")
-        if not isinstance(idx, int) or not 0 <= idx < len(queued_articles):
+        idx = item.get("id") if isinstance(item, dict) else None
+        if type(idx) is not int or not 0 <= idx < len(queued_articles) or idx in judged:
             continue
+        status = str(item.get("status")).lower()
+        if status not in ("accepted", "rejected"):
+            continue
+        judged.add(idx)
 
         original = queued_articles[idx]
         log_event(
@@ -314,13 +311,13 @@ def analyze_news_batch(
             {
                 "engine": "claude",
                 "model": CLAUDE_MODEL,
-                "status": item.get("status", "unknown"),
-                "good_vibes": bool(item.get("good_vibes", False)),
+                "status": status,
+                "good_vibes": item.get("good_vibes") is True,
                 "article": _article_summary_for_log(original),
             },
         )
 
-        if item.get("status") == "rejected":
+        if status == "rejected":
             rejected_count += 1
             rejected_details.append(
                 {
@@ -332,14 +329,15 @@ def analyze_news_batch(
             )
             continue
 
-        good_vibes = bool(item.get("good_vibes", False))
+        good_vibes = item.get("good_vibes") is True
         if good_vibes:
             good_vibes_count += 1
 
         summary_text = (original.get("summary_text") or "")[:500]
-        teaser = (item.get("teaser") or summary_text[:90]).strip()
-        summary = (item.get("summary") or summary_text).strip()
+        teaser = _text(item.get("teaser")) or summary_text[:90].strip()
+        summary = _text(item.get("summary")) or summary_text.strip()
 
+        category = _text(item.get("category"))
         hero_score = item.get("hero_score", 0) or 0
         try:
             hero_score_int = max(0, min(100, int(hero_score)))
@@ -355,7 +353,7 @@ def analyze_news_batch(
                 "image_url": original.get("image_url"),
                 "summary": summary,
                 "teaser": teaser,
-                "category": item.get("category") if item.get("category") in CATEGORIES else "Lifestyle",
+                "category": category if category in CATEGORIES else "Lifestyle",
                 "tone": item.get("tone", ""),
                 # good_vibes is the homepage tier; only good_vibes stories compete for heroes.
                 "good_vibes": good_vibes,
@@ -380,4 +378,4 @@ def analyze_news_batch(
         f"✅ [Claude] approved {len(final_articles)} "
         f"({good_vibes_count} good-vibes/homepage), rejected {rejected_count}."
     )
-    return final_articles
+    return final_articles, [d["link"] for d in rejected_details]
