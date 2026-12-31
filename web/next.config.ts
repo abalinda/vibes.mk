@@ -3,13 +3,19 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 initOpenNextCloudflareForDev();
 
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+];
+
 const nextConfig: NextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  // @ts-expect-error - update pending
-  eslint: {
-    ignoreDuringBuilds: true,
+  poweredByHeader: false,
+  // Without this, `next dev` writes an AGENTS.md into the project.
+  agentRules: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
   images: {
     unoptimized: true,

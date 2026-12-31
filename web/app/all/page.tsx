@@ -13,8 +13,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/all" },
 };
 
-export const revalidate = 60;
-
 const CATEGORY_LABELS = {
   Tech: "Технологија",
   Culture: "Култура",

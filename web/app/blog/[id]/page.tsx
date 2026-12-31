@@ -12,9 +12,6 @@ import { ReadingProgress } from "../../_components/reading-progress";
 import { RecordRead } from "./record-read";
 import { AdminEditButton } from "./admin-edit-button";
 
-// Revalidate every 2 minutes
-export const revalidate = 120;
-
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const postId = Number(id);

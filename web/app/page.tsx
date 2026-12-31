@@ -15,9 +15,6 @@ import { RayBurst } from "./_components/ray-burst";
 import { ArticleLink } from "./_components/article-link";
 import { AiDisclosure } from "./_components/ai-disclosure";
 
-// Revalidate every 60 seconds (ISR)
-export const revalidate = 60;
-
 // Maps URL parameter -> Database slot_id
 const CATEGORY_SLOT_MAP = {
   Tech: "tech",
