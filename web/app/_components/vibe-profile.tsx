@@ -48,7 +48,7 @@ export function VibeProfile({
               href="/tvoi-vesti?izberi=1"
               className="inline-flex items-center gap-2 border border-line bg-accent text-black px-3 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.25em] shadow-[4px_4px_0_var(--shadow)] transition-all hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow)]"
             >
-              Смени ги вибрациите
+              {shares.some(item => item.picked) ? "Промени ги темите" : "Избери теми"}
             </Link>
           </div>
         )}
@@ -57,7 +57,7 @@ export function VibeProfile({
             const percent = Math.round(item.share * 100);
             return (
               <div key={item.category} className="flex items-center gap-3">
-                <span className="w-28 md:w-36 shrink-0 text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-neutral-600">
+                <span className="w-28 md:w-36 shrink-0 text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-muted">
                   {item.label}
                   {item.picked ? <span aria-hidden> ★</span> : null}
                 </span>
@@ -67,15 +67,15 @@ export function VibeProfile({
                     style={{ width: `${Math.max(percent, 2)}%` }}
                   />
                 </div>
-                <span className="w-10 shrink-0 text-right text-[11px] font-mono text-neutral-600">
+                <span className="w-10 shrink-0 text-right text-[11px] font-mono text-muted">
                   {percent}%
                 </span>
               </div>
             );
           })}
         </div>
-        <p className="mt-4 text-[11px] font-mono uppercase tracking-[0.2em] text-muted">
-          ★ = твој избор · остатокот го учиме од твоите кликови
+        <p className="mt-4 text-sm text-muted">
+          Со ★ се означени темите што ги избра. На редоследот на вестите влијае и тоа што го отвораш и зачувуваш.
         </p>
       </div>
     </details>

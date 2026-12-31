@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from "next/link";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { SignInButton, UserProfile } from "@clerk/nextjs";
@@ -27,7 +28,7 @@ const SectionTitle = ({ children }: { children: React.ReactNode }) => (
 );
 
 const SectionError = ({ label }: { label: string }) => (
-  <p className="text-sm text-neutral-500 border-2 border-dashed border-line-soft rounded-lg bg-surface-2 px-6 py-8 text-center">
+  <p className="text-sm text-muted border-2 border-dashed border-line-soft rounded-lg bg-surface-2 px-6 py-8 text-center">
     {label} не може да се вчита во моментот. Пробај повторно подоцна.
   </p>
 );
@@ -58,10 +59,10 @@ export default async function ProfilePage() {
         <CategoryNav activeCategory="none" />
         <div className="max-w-xl mx-auto px-5 pt-16 text-center border-2 border-dashed border-line-soft rounded-xl bg-surface-2 py-16 mt-8">
           <h1 className="font-serif text-3xl font-black text-ink mb-3">Профил</h1>
-          <p className="text-sm text-neutral-600 mb-6">Најави се за да го видиш твојот профил.</p>
+          <p className="text-sm text-muted mb-6">Најави се за да го видиш твојот профил.</p>
           <SignInButton mode="modal">
             <button className="inline-flex items-center gap-3 border border-line bg-accent text-black px-6 py-3 text-[11px] font-black uppercase tracking-[0.3em] shadow-[6px_6px_0_var(--shadow)] transition-all hover:-translate-y-0.5">
-              Најава <span aria-hidden>→</span>
+              Најави се
             </button>
           </SignInButton>
         </div>
@@ -94,8 +95,9 @@ export default async function ProfilePage() {
           {jars === null ? (
             <SectionError label="«Твојот вајб»" />
           ) : jars.length === 0 ? (
-            <p className="text-sm text-neutral-500 border-2 border-dashed border-line-soft rounded-lg bg-surface-2 px-6 py-8 text-center">
-              Уште ги немаш избрано вибрациите — почни на страницата «Твои Вести».
+            <p className="text-sm text-muted border-2 border-dashed border-line-soft rounded-lg bg-surface-2 px-6 py-8 text-center">
+              Сѐ уште немаш избрано теми. Избери ги во{" "}
+              <Link href="/tvoi-vesti?izberi=1" className="font-semibold text-ink underline underline-offset-4">„Твои вести“</Link>.
             </p>
           ) : (
             <VibeProfile shares={profileShares(jars, nowIso)} />
@@ -107,8 +109,8 @@ export default async function ProfilePage() {
           {history === null ? (
             <SectionError label="Историјата" />
           ) : history.length === 0 ? (
-            <p className="text-sm text-neutral-500 border-2 border-dashed border-line-soft rounded-lg bg-surface-2 px-6 py-8 text-center">
-              Уште нема прочитани написи.
+            <p className="text-sm text-muted border-2 border-dashed border-line-soft rounded-lg bg-surface-2 px-6 py-8 text-center">
+              Сѐ уште немаш прочитано ниту еден напис.
             </p>
           ) : (
             <ul className="flex flex-col divide-y divide-line-soft border border-line rounded-xl bg-surface shadow-[6px_6px_0_var(--shadow)]">
@@ -121,7 +123,7 @@ export default async function ProfilePage() {
                   </ArticleLink>
                   <span className="mt-1 block text-[10px] font-mono uppercase tracking-[0.2em] text-muted">
                     {(post.category && (CATEGORY_LABELS as Record<string, string>)[post.category]) ?? post.category ?? "Вести"}
-                    {post.source ? ` · ${post.source}` : ""}
+                    {post.source && post.source !== "Blog" ? ` · ${post.source}` : ""}
                   </span>
                 </li>
               ))}

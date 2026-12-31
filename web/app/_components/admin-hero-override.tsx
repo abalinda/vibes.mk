@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useUser } from "@clerk/nextjs";
-import { isAdminEmail } from "@/lib/admins";
+import { isAdminEmail, isLocalDevHost, verifiedEmail } from "@/lib/admins";
+import { CATEGORY_LABELS, isCategory } from "@/lib/categories";
 
 type PostOption = {
   id: number;
@@ -21,9 +22,9 @@ type AdminHeroOverrideProps = {
 };
 
 const formatDuration = (isoDate?: string | null) => {
-  if (!isoDate) return "време непознато";
+  if (!isoDate) return "непознато време";
   const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.valueOf())) return "време непознато";
+  if (Number.isNaN(parsed.valueOf())) return "непознато време";
 
   const diffMs = Date.now() - parsed.getTime();
   const diffMinutes = Math.max(0, Math.floor(diffMs / 60000));
@@ -31,9 +32,9 @@ const formatDuration = (isoDate?: string | null) => {
   const minutes = diffMinutes % 60;
 
   if (hours <= 0) return `${minutes} мин.`;
-  if (hours < 24) return `${hours}ч ${minutes}м`;
+  if (hours < 24) return `${hours} ч. ${minutes} мин.`;
   const days = Math.floor(hours / 24);
-  return `${days}д ${hours % 24}ч`;
+  return `${days} д. ${hours % 24} ч.`;
 };
 
 const formatLockCountdown = (isoDate?: string | null) => {
@@ -45,7 +46,7 @@ const formatLockCountdown = (isoDate?: string | null) => {
   const minutes = Math.ceil(diffMs / 60000);
   const mins = minutes % 60;
   const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours}ч ${mins}м` : `${mins}м`;
+  return hours > 0 ? `${hours} ч. ${mins} мин.` : `${mins} мин.`;
 };
 
 export const AdminHeroOverride = ({
@@ -63,17 +64,10 @@ export const AdminHeroOverride = ({
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const host = window.location.hostname;
-    setIsLocal(host === "localhost" || host === "127.0.0.1");
+    setIsLocal(isLocalDevHost(window.location.host));
   }, []);
 
-  const email =
-    user?.primaryEmailAddress?.emailAddress ||
-    user?.emailAddresses?.[0]?.emailAddress ||
-    "";
-
-  const isAdmin = isAdminEmail(email) || isLocal;
+  const isAdmin = isAdminEmail(verifiedEmail(user ?? null)) || isLocal;
   const sortedPosts = useMemo(() => {
     const unique = new Map<number, PostOption>();
     posts.forEach((p) => {
@@ -82,18 +76,6 @@ export const AdminHeroOverride = ({
     });
     return Array.from(unique.values());
   }, [posts]);
-
-  useEffect(() => {
-    if (currentHeroId && !selectedId) {
-      setSelectedId(currentHeroId);
-    }
-  }, [currentHeroId, selectedId]);
-
-  useEffect(() => {
-    if (!selectedId && sortedPosts.length > 0) {
-      setSelectedId(sortedPosts[0].id);
-    }
-  }, [selectedId, sortedPosts]);
 
   if (!isLoaded) return null;
   if (!isAdmin || sortedPosts.length === 0) return null;
@@ -108,7 +90,7 @@ export const AdminHeroOverride = ({
 
     if (isLocked && !force) {
       const confirmed = window.confirm(
-        `Hero слотот е заклучен уште ${lockCountdown}. Минимумот е 4 часа, но можеш да препишеш. Продолжи?`,
+        `Изборот е заклучен уште ${lockCountdown}. Дали сакаш да ја смениш главната вест?`,
       );
       if (!confirmed) return;
       return handleOverride(true);
@@ -126,8 +108,8 @@ export const AdminHeroOverride = ({
         const data = await res.json().catch(() => ({}));
         const msg =
           data?.lockedUntil && !force
-            ? `Hero слотот е уште заклучен. Препиши?`
-            : "Неуспешно препишување. Обиди се повторно.";
+            ? `Изборот е заклучен. Дали сакаш да ја смениш главната вест?`
+            : "Изборот не е зачуван. Дали сакаш да пробаш повторно?";
         const confirmed = window.confirm(msg);
         if (confirmed) {
           return handleOverride(true);
@@ -135,48 +117,39 @@ export const AdminHeroOverride = ({
       }
 
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || "Неуспешно препишување.");
+        setStatus("Не успеавме да ја смениме главната вест. Пробај повторно.");
+        return;
       }
-
-      const data = await res.json();
-      setStatus("🚀 Hero приказната е рачно поставена (заклучена 4ч).");
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Неуспешно препишување.";
-      setStatus(`⚠️ ${message}`);
+      setStatus("Главната вест е избрана. Изборот е заклучен 4 часа.");
+    } catch {
+      setStatus("Не успеавме да ја смениме главната вест. Пробај повторно.");
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <div className="mt-4 mb-8 rounded-2xl border border-black bg-white/90 shadow-[6px_6px_0_var(--shadow)] p-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-link">
-            Админ: Hero override ({slotId})
-          </p>
-          <p className="text-sm text-neutral-800">
-            {adminChoice ? "Рачен избор" : "Автоматски избор"} · сетирано пред {sinceText}
-          </p>
-          {isLocked ? (
-            <p className="text-xs font-semibold text-amber-700">
-              Заклучено уште {lockCountdown} (мин. 1h)
-            </p>
-          ) : (
-            <p className="text-xs font-semibold text-green-700">Слотот е отклучен</p>
-          )}
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
+    <details className="border-b border-ink/20 text-sm text-ink">
+      <summary className="w-fit cursor-pointer py-3 font-semibold hover:underline">
+        Избери главна вест
+      </summary>
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+        <p className="text-muted">
+          {adminChoice ? "Рачен избор" : "Автоматски избор"}
+          {updatedAt && ` · пред ${sinceText}`}
+          {isLocked && ` · Заклучено уште ${lockCountdown}`}
+        </p>
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
           <select
+            aria-label="Главна вест"
             value={selectedId ?? ""}
-            onChange={(e) => setSelectedId(Number(e.target.value))}
-            className="w-full sm:w-64 border border-black px-3 py-2 text-sm bg-white rounded-lg focus:outline-none focus:ring-2 focus:ring-black"
+            onChange={(event) => setSelectedId(Number(event.target.value))}
+            className="h-11 w-full min-w-0 border border-ink bg-surface px-2 sm:w-72"
           >
-            {sortedPosts.map((post) => (
+            {sortedPosts.map(post => (
               <option key={post.id} value={post.id}>
-                {post.title} {post.source ? `• ${post.source}` : ""} {post.category ? `(${post.category})` : ""}
+                {post.title}{post.source && post.source !== "Blog" ? ` · ${post.source}` : ""}
+                {isCategory(post.category) ? ` (${CATEGORY_LABELS[post.category]})` : ""}
               </option>
             ))}
           </select>
@@ -184,13 +157,13 @@ export const AdminHeroOverride = ({
             type="button"
             onClick={() => handleOverride()}
             disabled={!selectedId || isSaving}
-            className="whitespace-nowrap border border-black bg-black text-white px-4 py-2 text-xs font-bold uppercase tracking-[0.3em] rounded-lg transition-all hover:shadow-[4px_4px_0_var(--shadow)] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="min-h-11 border border-ink bg-ink px-4 py-2 font-bold text-paper hover:bg-accent hover:text-black disabled:opacity-50"
           >
-            {isSaving ? "Се снима..." : "Препиши hero"}
+            {isSaving ? "Се зачувува…" : "Зачувај го изборот"}
           </button>
         </div>
       </div>
-      {status && <p className="mt-2 text-xs text-neutral-700">{status}</p>}
-    </div>
+      {status && <p role="status" className="pb-4">{status}</p>}
+    </details>
   );
 };

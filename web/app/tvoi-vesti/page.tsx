@@ -12,8 +12,8 @@ import { LatestFeed } from "../najnovo/latest-feed";
 import { VibeWizard } from "./vibe-wizard";
 
 export const metadata: Metadata = {
-  title: "Твои Вести | Vibes",
-  description: "Вести подредени според категориите што ги избираш и написите што ги читаш.",
+  title: "Твои вести | Vibes",
+  description: "Вести според твоите интереси и темите што ги следиш.",
   alternates: { canonical: "/tvoi-vesti" },
 };
 
@@ -28,13 +28,12 @@ const NavFallback = () => (
 
 const SignedOutPitch = () => (
   <div className="max-w-xl mx-auto text-center border-2 border-dashed border-line-soft rounded-xl bg-surface-2 px-6 py-16">
-    <p className="text-sm text-neutral-600 mb-6 max-w-sm mx-auto">
-      Управувај со твоите вести, сочувај написи и добиј персонализирани вибрации.
-      Најави се за да ги избереш твоите категории.
+    <p className="text-sm text-muted mb-6 max-w-sm mx-auto">
+      Најави се за да избереш кои теми ќе ги следиш.
     </p>
     <SignInButton mode="modal">
       <button className="inline-flex items-center gap-3 border border-line bg-accent text-black px-6 py-3 text-[11px] font-black uppercase tracking-[0.3em] shadow-[6px_6px_0_var(--shadow)] transition-all hover:-translate-y-0.5 hover:shadow-[10px_10px_0_var(--shadow)]">
-        Најава <span aria-hidden>→</span>
+        Најави се
       </button>
     </SignInButton>
   </div>
@@ -107,10 +106,10 @@ export default async function ForYouPage({
       <div className="max-w-[1300px] mx-auto px-5 md:px-10 pt-8">
         <header className="mb-10 pb-6 border-b border-line">
           <h1 className="text-center font-serif text-4xl md:text-5xl font-black leading-tight mb-2">
-            Твои Вести
+            Твои вести
           </h1>
           <p className="text-center text-[11px] font-mono uppercase tracking-[0.26em] text-muted">
-            Вести подредени според твојот вајб
+            Вести според твоите интереси
           </p>
         </header>
         {body}

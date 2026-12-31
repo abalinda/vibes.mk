@@ -1,77 +1,56 @@
-'use client'
-import { useEffect, useId, useRef, useState } from "react";
+"use client";
+
+import { useId, useRef } from "react";
 import { RayBurst } from "./ray-burst";
 
-/**
- * AI-curation disclosure — the small "?" affordance that sits beside a curation
- * label (e.g. the hero's "Избор на денот" eyebrow) and, on tap, plainly explains
- * that Vibes selects and summarizes the news with AI. This makes the product's
- * core promise — *"everything is hand/AI-curated"* (DESIGN_SYSTEM.md §1) —
- * visible and honest instead of hidden in the backend.
- *
- * Research basis: leading outlets pair AI summaries with an explicit, one-tap
- * disclosure (e.g. the WSJ "What's this?" pattern). The ray-burst is reused here
- * as Vibes' AI-curation mark. See web/VIBES_V2_PLAN.md (Theme C).
- *
- * Renders as a sibling control (NOT nested inside the story link), so it is
- * independently interactive and keyboard-accessible.
- */
-export function AiDisclosure({ className = "" }: { className?: string }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLSpanElement | null>(null);
-  const panelId = useId();
+const heading = "Како ги избираме вестите?";
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+export function AiDisclosure({ label }: { label: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   return (
-    <span ref={wrapRef} className={`relative inline-flex items-center ${className}`}>
+    <>
       <button
         type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label="Што е ова? Како Vibes ги курира вестите"
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-4 w-4 items-center justify-center rounded-full border border-line text-[9px] font-bold leading-none text-muted transition-colors hover:bg-ink hover:text-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        aria-haspopup="dialog"
+        aria-label={`${label}. ${heading}`}
+        title={heading}
+        onClick={() => dialog.current?.showModal()}
+        className="relative z-10 inline-flex min-h-11 items-center text-[0.8rem] font-bold tracking-[0.055em] uppercase focus-visible:outline-2"
       >
-        ?
+        <span className="flex items-center gap-1.5 bg-accent px-2.5 py-1.5 text-black hover:underline hover:underline-offset-2">
+          <RayBurst className="size-5 shrink-0" />
+          {label}
+        </span>
       </button>
-
-      {open && (
-        <div
-          id={panelId}
-          role="dialog"
-          aria-label="Како Vibes ги курира вестите"
-          className="absolute left-1/2 top-[160%] z-[70] w-[min(86vw,300px)] -translate-x-1/2 rounded-xl border border-line bg-surface p-4 text-left shadow-[10px_10px_0_var(--shadow)]"
-        >
-          <div className="mb-2 flex items-center gap-2">
-            <RayBurst className="h-3.5 w-3.5 text-accent" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">
-              Курирано со ВИ
-            </span>
+      <dialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}
+        className="fixed inset-0 m-auto max-h-[90dvh] w-[min(30rem,90vw)] overflow-y-auto overscroll-contain border border-ink bg-paper text-left font-sans text-ink shadow-[8px_8px_0_var(--shadow-strong)] backdrop:bg-black/50"
+      >
+        <div className="p-5 sm:p-7">
+          <div className="flex items-start justify-between gap-3">
+            <h2 id={titleId} className="font-serif text-[1.8rem] leading-[1.1] font-bold">{heading}</h2>
+            <button
+              type="button"
+              onClick={() => dialog.current?.close()}
+              aria-label="Затвори"
+              className="-mt-1.5 -mr-2 grid size-11 shrink-0 place-items-center hover:bg-ink/5"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" stroke="currentColor" strokeWidth="2">
+                <path d="m5 5 14 14M19 5 5 19" />
+              </svg>
+            </button>
           </div>
-          <p className="font-sans text-xs normal-case leading-relaxed text-ink">
-            Vibes користи вештачка интелигенција за да избере и резимира вести од
-            македонски извори. Изворот е секогаш означен — допри „Прочитај повеќе“
-            за целата приказна.
+          <p className="mt-4 leading-relaxed">
+            Со помош на вештачка интелигенција избираме вести и подготвуваме кратки описи
+            врз основа на насловите и достапните извадоци. Главната вест може да ја избере и уредник.
           </p>
+          <p className="mt-3 leading-relaxed">Целиот текст можеш да го прочиташ на страницата на изворот.</p>
         </div>
-      )}
-    </span>
+      </dialog>
+    </>
   );
 }

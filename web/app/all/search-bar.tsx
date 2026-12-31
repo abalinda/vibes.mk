@@ -70,7 +70,8 @@ export function SearchBar() {
       <div className="relative">
         <input
           ref={inputRef}
-          aria-label="Пребарувај во архивата"
+          id="archive-query"
+          aria-label="Пребарај во архивата"
           className="peer block w-full rounded-md border border-line-soft bg-surface text-ink py-[9px] pl-10 text-sm outline-2 placeholder:text-neutral-500 focus:border-line focus:outline-none focus:ring-2 focus:ring-accent/60"
           placeholder="Пребарувај..."
           onChange={(e) => handleChange(e.target.value)}
