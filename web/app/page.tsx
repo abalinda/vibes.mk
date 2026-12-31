@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CategoryNav, NavBar } from "./_components/navigation";
@@ -308,7 +308,7 @@ export default async function Home({
         const catFilter = selectedCategory ? "category = ? AND " : "";
         try {
           // Homepage shows only the "good vibes" tier; so-so stories live in najnovo/archive.
-          return await turso.execute({
+          return await db.execute({
             sql: `SELECT * FROM posts WHERE ${catFilter}good_vibes = 1 ORDER BY scraped_at DESC LIMIT 20`,
             args,
           });
@@ -316,7 +316,7 @@ export default async function Home({
           const message = err instanceof Error ? err.message : String(err);
           if (/no such column: good_vibes/i.test(message)) {
             // Column not created yet (scraper hasn't run) — fall back to unfiltered.
-            return turso.execute({
+            return db.execute({
               sql: selectedCategory
                 ? "SELECT * FROM posts WHERE category = ? ORDER BY scraped_at DESC LIMIT 20"
                 : "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 20",
@@ -328,14 +328,14 @@ export default async function Home({
       })(),
       (async () => {
         try {
-          return await turso.execute({
+          return await db.execute({
             sql: "SELECT post_id, locked_until, admin_choice, updated_at FROM featured_slots WHERE slot_id = ?",
             args: [heroSlotId],
           });
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           if (/no such column: admin_choice/i.test(message)) {
-            return turso.execute({
+            return db.execute({
               sql: "SELECT post_id, locked_until, updated_at FROM featured_slots WHERE slot_id = ?",
               args: [heroSlotId],
             });
@@ -359,7 +359,7 @@ export default async function Home({
         heroPost = foundInList;
       } else {
         // If not (it's an older story explicitly featured), fetch it specifically
-        const heroResult = await turso.execute({
+        const heroResult = await db.execute({
           sql: "SELECT * FROM posts WHERE id = ?",
           args: [featuredId],
         });

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveUserId } from "@/lib/dev-user";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { recordClick } from "@/lib/personalization-db";
 
 export async function GET(
@@ -15,7 +15,7 @@ export async function GET(
   }
 
   try {
-    const result = await turso.execute({
+    const result = await db.execute({
       sql: "SELECT link, category FROM posts WHERE id = ? LIMIT 1",
       args: [postId],
     });
@@ -27,7 +27,7 @@ export async function GET(
       return NextResponse.redirect(new URL("/", request.url));
     }
 
-    await turso.execute({
+    await db.execute({
       sql: "UPDATE posts SET clicks = COALESCE(clicks, 0) + 1 WHERE id = ?",
       args: [postId],
     });

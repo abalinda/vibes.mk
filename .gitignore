@@ -35,3 +35,6 @@ web/.DS_Store
 # MD
 /Users/abalinda/Documents/programming/macedonian-vibes-news/DEPLOYMENT.md
 node_modules
+
+# Cloudflare local state
+.wrangler/

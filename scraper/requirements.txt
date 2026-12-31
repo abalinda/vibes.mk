@@ -1,8 +1,6 @@
 feedparser
-supabase
+requests
 python-dotenv
 cloudscraper
 beautifulsoup4
-libsql-client
-libsql
 schedule

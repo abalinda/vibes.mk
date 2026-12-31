@@ -3,7 +3,7 @@
 // All SQL for the three per-user tables lives here. The math lives in
 // ./personalization (pure). Imports are relative so tsx check scripts work.
 
-import { turso } from "./turso";
+import { db } from "./db";
 import { isCategory } from "./categories";
 import {
   applyClick,
@@ -20,7 +20,7 @@ import {
 let ensured = false;
 export async function ensurePersonalizationTables(): Promise<void> {
   if (ensured) return;
-  await turso.batch(
+  await db.batch(
     [
       `CREATE TABLE IF NOT EXISTS user_category_prefs (
         user_id    TEXT NOT NULL,
@@ -46,14 +46,13 @@ export async function ensurePersonalizationTables(): Promise<void> {
         PRIMARY KEY (user_id, post_id)
       )`,
     ],
-    "write",
   );
   ensured = true;
 }
 
 export async function getJars(userId: string): Promise<Jar[]> {
   await ensurePersonalizationTables();
-  const result = await turso.execute({
+  const result = await db.execute({
     sql: "SELECT category, picked, weight, updated_at FROM user_category_prefs WHERE user_id = ?",
     args: [userId],
   });
@@ -70,7 +69,7 @@ export async function getJars(userId: string): Promise<Jar[]> {
 export async function reseedJars(userId: string, picked: string[]): Promise<void> {
   await ensurePersonalizationTables();
   const nowIso = new Date().toISOString();
-  await turso.batch(
+  await db.batch(
     seedJars(picked).map((jar) => ({
       sql: `INSERT INTO user_category_prefs (user_id, category, picked, weight, updated_at)
             VALUES (?, ?, ?, ?, ?)
@@ -80,7 +79,6 @@ export async function reseedJars(userId: string, picked: string[]): Promise<void
               updated_at = excluded.updated_at`,
       args: [userId, jar.category, jar.picked ? 1 : 0, jar.weight, nowIso],
     })),
-    "write",
   );
 }
 
@@ -90,7 +88,7 @@ export async function bumpJar(userId: string, category: string): Promise<void> {
   if (!isCategory(category)) return; // legacy categories: safe no-op
   await ensurePersonalizationTables();
   const nowIso = new Date().toISOString();
-  const existing = await turso.execute({
+  const existing = await db.execute({
     sql: "SELECT weight, updated_at FROM user_category_prefs WHERE user_id = ? AND category = ?",
     args: [userId, category],
   });
@@ -98,7 +96,7 @@ export async function bumpJar(userId: string, category: string): Promise<void> {
   const newWeight = row
     ? applyClick(Number(row.weight), String(row.updated_at), nowIso)
     : DEFAULT_WEIGHT + CLICK_POINTS;
-  await turso.execute({
+  await db.execute({
     sql: `INSERT INTO user_category_prefs (user_id, category, picked, weight, updated_at)
           VALUES (?, ?, 0, ?, ?)
           ON CONFLICT(user_id, category) DO UPDATE SET
@@ -118,7 +116,7 @@ export async function recordClick(userId: string, postId: number, category: stri
   // clicked_at is stored as ISO-8601 with 'T'/'Z' (new Date().toISOString()),
   // so thresholds must be formatted the same way — plain datetime('now',...)
   // yields "YYYY-MM-DD HH:MM:SS", which compares wrongly against 'T'.
-  const duplicate = await turso.execute({
+  const duplicate = await db.execute({
     sql: `SELECT 1 FROM user_clicks
           WHERE user_id = ? AND post_id = ?
             AND clicked_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${CLICK_DEDUPE_HOURS} hours')
@@ -128,7 +126,7 @@ export async function recordClick(userId: string, postId: number, category: stri
   if (duplicate.rows.length > 0) return;
 
   await bumpJar(userId, category);
-  await turso.batch(
+  await db.batch(
     [
       {
         sql: "INSERT INTO user_clicks (user_id, post_id, category, clicked_at) VALUES (?, ?, ?, ?)",
@@ -140,6 +138,5 @@ export async function recordClick(userId: string, postId: number, category: stri
         args: [userId],
       },
     ],
-    "write",
   );
 }

@@ -1,6 +1,6 @@
 'use server';
 
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { buildSearchVariants } from "@/lib/transliterate";
 
 const WEIGHTS = {
@@ -11,6 +11,16 @@ const WEIGHTS = {
 };
 
 const MIN_SEARCH_LENGTH = 2;
+
+// D1 rejects LIKE patterns longer than 50 bytes (about 24 Cyrillic letters), so longer
+// terms use instr(). LIKE stays the default because it ignores case for Latin letters.
+const MAX_LIKE_BYTES = 50;
+const matcher = (variant: string) => {
+  const pattern = `%${variant}%`;
+  return new TextEncoder().encode(pattern).length <= MAX_LIKE_BYTES
+    ? { clause: (column: string) => `${column} LIKE ?`, arg: pattern }
+    : { clause: (column: string) => `instr(${column}, ?) > 0`, arg: variant };
+};
 
 export type SearchResult = {
   id: number;
@@ -58,21 +68,21 @@ export async function searchPosts(input: SearchRequest): Promise<SearchResult[]>
   // SQLite LIKE is case-sensitive for Unicode, so 'Македонија' matches 'Македонија'
   
   variants.forEach((variant) => {
-    const pattern = `%${variant}%`;
-    
+    const { clause, arg } = matcher(variant);
+
     // RELEVANCE SCORE
     // We check exact case matches against the DB
-    scoreCases.push(`(CASE WHEN title LIKE ? THEN ${WEIGHTS.title} ELSE 0 END)`);
-    args.push(pattern);
+    scoreCases.push(`(CASE WHEN ${clause("title")} THEN ${WEIGHTS.title} ELSE 0 END)`);
+    args.push(arg);
     
-    scoreCases.push(`(CASE WHEN teaser LIKE ? THEN ${WEIGHTS.teaser} ELSE 0 END)`);
-    args.push(pattern);
+    scoreCases.push(`(CASE WHEN ${clause("teaser")} THEN ${WEIGHTS.teaser} ELSE 0 END)`);
+    args.push(arg);
     
-    scoreCases.push(`(CASE WHEN source LIKE ? THEN ${WEIGHTS.source} ELSE 0 END)`);
-    args.push(pattern);
+    scoreCases.push(`(CASE WHEN ${clause("source")} THEN ${WEIGHTS.source} ELSE 0 END)`);
+    args.push(arg);
 
-    scoreCases.push(`(CASE WHEN summary LIKE ? THEN ${WEIGHTS.summary} ELSE 0 END)`);
-    args.push(pattern);
+    scoreCases.push(`(CASE WHEN ${clause("summary")} THEN ${WEIGHTS.summary} ELSE 0 END)`);
+    args.push(arg);
   });
 
   const relevanceClause = `(${scoreCases.join(" + ")}) as relevance`;
@@ -80,17 +90,17 @@ export async function searchPosts(input: SearchRequest): Promise<SearchResult[]>
   // FILTERING
   const orConditions: string[] = [];
   variants.forEach((variant) => {
-    const pattern = `%${variant}%`;
-    
+    const { clause, arg } = matcher(variant);
+
     // Check main fields without LOWER()
-    orConditions.push(`title LIKE ?`);
-    args.push(pattern);
-    orConditions.push(`teaser LIKE ?`);
-    args.push(pattern);
-    orConditions.push(`summary LIKE ?`);
-    args.push(pattern);
-    orConditions.push(`source LIKE ?`);
-    args.push(pattern);
+    orConditions.push(clause("title"));
+    args.push(arg);
+    orConditions.push(clause("teaser"));
+    args.push(arg);
+    orConditions.push(clause("summary"));
+    args.push(arg);
+    orConditions.push(clause("source"));
+    args.push(arg);
   });
   
   whereConditions.push(`(${orConditions.join(" OR ")})`);
@@ -122,7 +132,7 @@ export async function searchPosts(input: SearchRequest): Promise<SearchResult[]>
   args.push(limit);
 
   try {
-    const result = await turso.execute({ sql, args });
+    const result = await db.execute({ sql, args });
     
     return result.rows.map((row) => {
       const r = row as Record<string, unknown>;

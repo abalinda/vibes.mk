@@ -2,12 +2,12 @@
 
 [![Cloudflare Workers](https://img.shields.io/badge/Host-Cloudflare_Workers-F38020?logo=cloudflare)](https://workers.cloudflare.com/)
 [![OpenNext](https://img.shields.io/badge/Adapter-OpenNext-000000?logo=next.js)](https://opennext.js.org/)
-[![Turso](https://img.shields.io/badge/DB-Turso-3B82F6?logo=sqlite)](https://turso.tech/)
+[![Cloudflare D1](https://img.shields.io/badge/DB-Cloudflare_D1-F38020?logo=cloudflare)](https://developers.cloudflare.com/d1/)
 [![Clerk](https://img.shields.io/badge/Auth-Clerk-3E2CFF?logo=clerk)](https://clerk.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js)](https://nextjs.org/)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python)](https://www.python.org/)
 
-AI-curated Macedonian news aggregator. A Python scraper ingests 95+ RSS feeds, curates articles with Claude (Claude Max subscription via the Claude Code CLI), writes to Turso, and a Next.js 16 + Clerk frontend serves category views, a latest feed, blog posts, and admin controls.
+AI-curated Macedonian news aggregator. A Python scraper ingests 95+ RSS feeds, curates articles with Claude (Claude Max subscription via the Claude Code CLI), writes to Cloudflare D1, and a Next.js 16 + Clerk frontend serves category views, a latest feed, blog posts, and admin controls.
 
 **Live:** [vibes.mk](https://vibes.mk)
 
@@ -18,9 +18,9 @@ AI-curated Macedonian news aggregator. A Python scraper ingests 95+ RSS feeds, c
 - **Frontend:** Next.js 16 App Router (React 19) deployed on **Cloudflare Workers** via **OpenNext**.
 - **Features:** 6 categories (Tech, Culture, Lifestyle, Business, Sports + main hero), `/najnovo` feed, `/all` archive with Macedonian/Latin search and date filters, blog, Admin Dashboard, dark mode, PWA, share buttons.
 - **Two-tier homepage:** Stories tagged `good_vibes = 1` appear on the homepage; lower-quality accepted stories go only to *most recent* and *archive*. Tabloid/junk is rejected entirely.
-- **Database:** Turso (libSQL) as single source of truth; 7 hero slots rotate automatically.
+- **Database:** Cloudflare D1 (`vibes-mk`) as single source of truth (moved from Turso, Jan 2027); 7 hero slots rotate automatically.
 - **Auth:** Clerk (Edge middleware); admin-only areas gated by `web/lib/admins.ts`.
-- **Scraper:** Python daemon running as a **Docker container on a private Hetzner VPS** every 15 min (migrated off HuggingFace Spaces, Aug 2026). Curation is Claude-only (`curator_claude.py`, Claude Max OAuth via the Claude Code CLI).
+- **Scraper:** Python daemon running as a **Docker container on a private boat.dev VPS** every 15 min. Curation is Claude-only (`curator_claude.py`, Claude Max OAuth via the Claude Code CLI).
 - **Analytics:** Google Analytics + PostHog (initialised in `web/app/layout.tsx` and `web/instrumentation-client.ts`).
 - **PWA:** Service worker (`web/public/sw.js`), offline page, install prompt.
 
@@ -34,9 +34,11 @@ Browser/PWA ─┬─ Cloudflare Workers (Next.js 16, nodejs_compat)
              └─ Clerk auth middleware (web/middleware.ts)
                  │
                  ▼
-            Turso (libSQL)
+            Cloudflare D1 (`vibes-mk`)
                  ▲
-      Hetzner VPS (Docker container `scraper`)
+            vibes-db-api Worker (db-api/, bearer token)
+                 ▲
+      boat.dev VPS (Docker container `scraper`)
       run_local.py (daemon, health server on 7860, localhost-only)
         └─ scraper_local.py  process_feeds()
              ├─ cloudscraper + feedparser
@@ -44,7 +46,9 @@ Browser/PWA ─┬─ Cloudflare Workers (Next.js 16, nodejs_compat)
              └─ batch insert + featured_slots rotation
 ```
 
-### Data Model (Turso)
+### Data Model (D1)
+
+Full schema and indexes: `web/migrations/0001_init.sql`.
 
 - **`posts`**: `id`, `title`, `link`, `source`, `category`, `teaser`, `summary`, optional `content`, `image_url`, `published_at`, `scraped_at`, `clicks`, `updated_at`, `good_vibes` (1 = homepage-eligible, 0 = archive-only; auto-created by scraper with `DEFAULT 1`).
 - **`featured_slots`**: one row per hero slot — `slot_id` (`main`, `tech`, `culture`, `lifestyle`, `business`, `sports`), `label`, `post_id`, `locked_until`, `updated_at`, `manual_override`, `admin_choice`.
@@ -84,7 +88,7 @@ Browser/PWA ─┬─ Cloudflare Workers (Next.js 16, nodejs_compat)
 2. Deduplicate by link + fuzzy title (`SequenceMatcher`, threshold 0.9, seeded from recent DB titles).
 3. AI budget queue — at most `MAX_AI_ARTICLES_PER_RUN` (default 100) articles sent to the curator per run. There is **no pre-LLM keyword filter**: every queued article is judged by the model.
 4. Curator classifies: **accept + `good_vibes=true`** (homepage tier) / **accept + `good_vibes=false`** (archive-only) / **reject** (dropped).
-5. Background persist thread (`turso_persist_worker`) batch-inserts posts and rotates `featured_slots`.
+5. Background persist thread (`persist_worker`) batch-inserts posts and rotates `featured_slots`.
 
 ### Curation (Claude-only)
 
@@ -111,21 +115,21 @@ The `good_vibes` column is auto-created by the scraper with `DEFAULT 1` so all l
 | `CLAUDE_TIMEOUT_S` | `180` | Per-call CLI timeout |
 | `CLAUDE_MAX_CONSECUTIVE_FAILURES` | `3` | Stop curating after this many consecutive CLI failures |
 
-### Production deployment (Hetzner VPS, since Aug 2026)
+### Production deployment (boat.dev VPS, since Jan 2027)
 
-- Runs as a Docker Compose service (container `scraper`) on a **private Hetzner VPS** shared with another workload: image built from `scraper/Dockerfile` (Python 3.11 + Node 20 + Claude Code CLI), 1.5 GB memory cap, `restart: unless-stopped`, port 7860 bound to localhost only (healthcheck; nothing exposed publicly).
-- Secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`) live in an `.env` on the box — never in git.
-- Redeploy = rsync `scraper/` to the box, then `docker compose up -d --build`. A Telegram ops bot on the host provides `/status`, `/logs`, `/restart` from a phone.
-- The former **HuggingFace Space** (`vibesmk/scraper_claude_test`) is **paused and deprecated**. Do not unpause it — two instances would double-write Turso and double-spend Claude usage.
+- Runs as a Docker Compose service (container `scraper`) on a **private boat.dev VPS** shared with other work: config in `scraper/docker-compose.yml`, image built from `scraper/Dockerfile` (Python 3.11 + Node 20 + Claude Code CLI), 1.5 GB memory cap, `restart: unless-stopped`, port 7860 bound to localhost only (healthcheck; nothing exposed publicly).
+- Secrets (`CLAUDE_CODE_OAUTH_TOKEN`, `DB_API_TOKEN`) live in an `.env` next to the compose file on the box — never in git. `DB_API_TOKEN` must match the `API_TOKEN` secret of the `vibes-db-api` Worker.
+- Redeploy = `boat push <box id> scraper --to /home/user/vibes-scraper`, then `docker compose up -d --build` there. The Telegram ops bot (`ops/scraper-bot.py`) has not been set up on this box yet.
+- The former **HuggingFace Space** (`vibesmk/scraper_claude_test`) is **paused and deprecated**. Do not unpause it — two instances would both rotate the hero slots and double-spend Claude usage.
 
-> ⚠️ The `.github/workflows/scraper.yml` GitHub Action is **stale and broken** (wrong entrypoint, wrong API key, schedule commented out). Production scraping happens on the Hetzner box, not GitHub Actions. Do not rely on or try to fix the Action without a clear reason.
+> ⚠️ The `.github/workflows/scraper.yml` GitHub Action is **stale and broken** (wrong entrypoint, wrong API key, schedule commented out). Production scraping happens on the VPS, not GitHub Actions. Do not rely on or try to fix the Action without a clear reason.
 
 ### Local run
 
 ```bash
 cd scraper
 pip install -r requirements.txt
-cp .env.local.example .env.local  # fill TURSO_* + CLAUDE_CODE_OAUTH_TOKEN (mint with `claude setup-token`)
+cp .env.local.example .env.local  # fill DB_API_URL, DB_API_TOKEN + CLAUDE_CODE_OAUTH_TOKEN (mint with `claude setup-token`)
 python scraper_local.py   # one pass
 python run_local.py       # daemon (every 15 min, health server on 7860)
 ```
@@ -148,13 +152,17 @@ macedonian-vibes-news/
 │   │   ├── go/                 # Edge redirect (click tracking + share)
 │   │   ├── najnovo/            # Latest news feed
 │   │   └── offline/            # PWA offline fallback
-│   ├── lib/                    # Turso client, admins, rich-text, transliterate
+│   ├── lib/                    # D1 client (db.ts), admins, rich-text, transliterate
+│   ├── migrations/             # D1 schema and indexes
 │   ├── public/                 # Static assets, service worker, icons
 │   ├── middleware.ts            # Clerk auth middleware
 │   ├── instrumentation-client.ts  # PostHog client init
 │   ├── wrangler.jsonc           # Cloudflare Workers config
 │   └── open-next.config.ts     # OpenNext adapter config
+├── db-api/                     # Small Worker: SQL over HTTPS for the scraper
 ├── scraper/                    # Python scraper + curator
+│   ├── db.py                   # Database client (calls db-api)
+│   ├── docker-compose.yml      # Production container
 │   ├── scraper_local.py        # Main pipeline (process_feeds)
 │   ├── curator_claude.py       # Claude Max curator (the only curator)
 │   ├── logger.py               # Structured JSONL logging
@@ -176,7 +184,8 @@ macedonian-vibes-news/
 | Component | Where | How |
 |---|---|---|
 | Frontend | Cloudflare Workers | `cd web && npm run deploy` |
-| Scraper (prod) | Private Hetzner VPS (Docker Compose) | rsync `scraper/` to the box, `docker compose up -d --build` |
+| Database API | Cloudflare Workers (`vibes-db-api`) | `cd db-api && npx wrangler deploy` |
+| Scraper (prod) | Private boat.dev VPS (Docker Compose) | push `scraper/` to the box, `docker compose up -d --build` |
 
 **Frontend commands (run from `web/`):**
 
@@ -185,6 +194,8 @@ npm run dev       # Next dev server on :3000
 npm run build     # next build
 npm run preview   # OpenNext build + local Cloudflare Workers preview
 npm run deploy    # OpenNext build + deploy to Cloudflare Workers
+npm run db:migrate:local  # create/update the local D1 copy that dev and preview use
+npm run db:check  # personalization checks against the local D1 copy
 npx eslint .      # lint (no npm lint script)
 ```
 
@@ -194,10 +205,11 @@ npx eslint .      # lint (no npm lint script)
 
 ## Gotchas
 
-- **Scraper runs on a Hetzner VPS, not GitHub Actions or HuggingFace.** The `.github/workflows/scraper.yml` workflow is stale: wrong entrypoint (`scraper_2.py`), wrong API key (`GEMINI_API_KEY`), schedule commented out. The old HF Space is paused/deprecated.
-- **Two instances can race.** If the paused HF Space is ever resumed alongside the Hetzner container, both will rotate `featured_slots` and both will burn Claude usage. Keep exactly one instance running.
+- **Scraper runs on a private VPS, not GitHub Actions or HuggingFace.** The `.github/workflows/scraper.yml` workflow is stale: wrong entrypoint (`scraper_2.py`), wrong API key (`GEMINI_API_KEY`), schedule commented out. The old HF Space is paused/deprecated.
+- **Two instances can race.** If the paused HF Space is ever resumed alongside the VPS container, both will rotate `featured_slots` and both will burn Claude usage. Keep exactly one instance running.
 - **Port 7860 is the health endpoint.** `run_local.py` starts an HTTP server there before the daemon loop; in production it's bound to localhost on the box and used by the Docker healthcheck.
-- **No migrations tooling.** Schema changes use idempotent runtime guards (e.g. `ensureAdminChoiceColumn()`, the scraper's `ensure_good_vibes_column()`). Add guards for any new column or slot rather than a migration file.
+- **Schema changes go in `web/migrations/`.** Add a numbered file, run `npm run db:migrate:local`, then `npx wrangler d1 migrations apply vibes-mk --remote`. The older runtime guards (e.g. `ensureAdminChoiceColumn()`) still run but are no longer the way to add columns.
+- **D1 limits:** at most 100 bound parameters per query and 50 bytes per `LIKE` pattern. Feeds must keep sorting on an indexed column; unindexed sorts read the whole table on every page view, which is what exhausted the Turso quota in Dec 2026.
 - **Admin override lock is 4 hours**, not 1 hour (the old README was wrong). Trust `FOUR_HOURS_MS` in `web/app/api/featured-slots/route.ts`.
 - **`good_vibes` homepage filter** requires a web deploy to take effect. The scraper creates the column and tags posts; the homepage only filters on it after `npm run deploy`. The query falls back to unfiltered if the column doesn't exist, so deploy order doesn't break the site.
 - **Multiple READMEs disagree.** Trust the code constants over prose (hero lock, feed count, API keys, etc.).

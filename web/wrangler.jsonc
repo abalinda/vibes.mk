@@ -19,6 +19,15 @@
       "bucket_name": "vibes-blog-images"
     }
   ],
+  "d1_databases": [
+    {
+      // `next dev` and `npm run preview` use a local simulated copy, never this one.
+      "binding": "DB",
+      "database_name": "vibes-mk",
+      "database_id": "8506a4a1-e81c-4b60-b283-f3b05db6f518",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
     "enabled": true
   }

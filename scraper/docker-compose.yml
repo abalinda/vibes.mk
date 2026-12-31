@@ -1,0 +1,28 @@
+# Production scraper. Secrets come from an .env next to this file on the box (never in git):
+#   CLAUDE_CODE_OAUTH_TOKEN, DB_API_TOKEN (same value as the vibes-db-api Worker's API_TOKEN)
+# Run exactly ONE instance: two would fight over the hero slots and double-spend Claude usage.
+name: vibes-scraper
+
+services:
+  scraper:
+    build: .
+    image: vibes-scraper:latest
+    container_name: scraper # ops/scraper-bot.py looks the container up by this name
+    restart: unless-stopped
+    init: true # reaps processes left behind by the claude CLI
+    env_file: .env
+    environment:
+      DB_API_URL: https://vibes-db-api.balinda-centar.workers.dev
+    ports:
+      - "127.0.0.1:7860:7860"
+    mem_limit: 1536m
+    cpus: 2
+    # The curator feeds untrusted RSS text to an agentic CLI on a box with other work on it.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

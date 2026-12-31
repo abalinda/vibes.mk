@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (Number.isNaN(postId)) return { title: "Блог" };
 
   try {
-    const result = await turso.execute({
+    const result = await db.execute({
       sql: "SELECT title, teaser, summary, image_url FROM posts WHERE id = ? AND category = 'Blog'",
       args: [postId]
     });
@@ -75,7 +75,7 @@ export default async function BlogPostPage({
 
   let post: any = null;
   try {
-    const result = await turso.execute({
+    const result = await db.execute({
       sql: "SELECT * FROM posts WHERE id = ? AND category = 'Blog'",
       args: [postId]
     });
