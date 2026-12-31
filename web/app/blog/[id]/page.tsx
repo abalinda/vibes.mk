@@ -73,29 +73,23 @@ export default async function BlogPostPage({
     notFound();
   }
 
-  let post: any = null;
-  try {
-    const result = await db.execute({
-      sql: "SELECT * FROM posts WHERE id = ? AND category = 'Blog'",
-      args: [postId]
-    });
-
-    if (result.rows.length > 0) {
-      post = result.rows[0];
-    }
-  } catch (err: any) {
-    console.error("Unexpected error loading blog post", err?.message || err);
-    post = null;
-  }
+  // A database error must not become a 404: search engines drop those pages.
+  const result = await db.execute({
+    sql: "SELECT * FROM posts WHERE id = ? AND category = 'Blog'",
+    args: [postId]
+  });
+  const post = result.rows[0] as any;
 
   if (!post) {
     notFound();
   }
 
-  const readableDate = post?.published_at
-    ? new Date(post.published_at).toLocaleDateString("mk-MK", { day: "numeric", month: "long", year: "numeric" })
+  const publishedAt = new Date(post?.published_at ?? "");
+  const hasDate = !Number.isNaN(publishedAt.getTime());
+  const readableDate = hasDate
+    ? publishedAt.toLocaleDateString("mk-MK", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Skopje" })
     : "";
-  const isoDate = post?.published_at ? new Date(post.published_at).toISOString() : undefined;
+  const isoDate = hasDate ? publishedAt.toISOString() : undefined;
 
   const teaserText = post?.teaser ? String(post.teaser).toUpperCase() : "";
   const coverImageUrl = normalizeImageUrl(post?.image_url ? String(post.image_url) : "");

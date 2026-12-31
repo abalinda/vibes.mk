@@ -36,6 +36,7 @@ const CATEGORY_LABELS = {
 } as const;
 
 const toPlain = (value: any) => JSON.parse(JSON.stringify(value));
+const isLockActive = (lockedUntil?: string | null) => Date.parse(lockedUntil ?? "") > Date.now();
 
 // -- HELPER COMPONENTS --
 
@@ -299,78 +300,80 @@ export default async function Home({
   let heroPost: any = null;
   let heroSlotMeta: Record<string, any> = {};
 
-  try {
-    // 2. Parallel Fetching: Get Posts + Get Hero ID
-    // We execute two queries in parallel for speed
-    const [postsResult, featuredResult] = await Promise.all([
-      (async () => {
-        const args = selectedCategory ? [selectedCategory] : [];
-        const catFilter = selectedCategory ? "category = ? AND " : "";
-        try {
-          // Homepage shows only the "good vibes" tier; so-so stories live in najnovo/archive.
-          return await db.execute({
-            sql: `SELECT * FROM posts WHERE ${catFilter}good_vibes = 1 ORDER BY scraped_at DESC LIMIT 20`,
+  // 2. Parallel Fetching: Get Posts + Get Hero ID
+  // We execute two queries in parallel for speed
+  const [postsResult, featuredResult] = await Promise.all([
+    (async () => {
+      const args = selectedCategory ? [selectedCategory] : [];
+      const catFilter = selectedCategory ? "category = ? AND " : "";
+      try {
+        // Homepage shows only the "good vibes" tier; so-so stories live in najnovo/archive.
+        return await db.execute({
+          sql: `SELECT * FROM posts WHERE ${catFilter}good_vibes = 1 ORDER BY scraped_at DESC LIMIT 20`,
+          args,
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (/no such column: good_vibes/i.test(message)) {
+          // Column not created yet (scraper hasn't run) — fall back to unfiltered.
+          return db.execute({
+            sql: selectedCategory
+              ? "SELECT * FROM posts WHERE category = ? ORDER BY scraped_at DESC LIMIT 20"
+              : "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 20",
             args,
           });
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : String(err);
-          if (/no such column: good_vibes/i.test(message)) {
-            // Column not created yet (scraper hasn't run) — fall back to unfiltered.
-            return db.execute({
-              sql: selectedCategory
-                ? "SELECT * FROM posts WHERE category = ? ORDER BY scraped_at DESC LIMIT 20"
-                : "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 20",
-              args,
-            });
-          }
-          throw err;
         }
-      })(),
-      (async () => {
-        try {
-          return await db.execute({
-            sql: "SELECT post_id, locked_until, admin_choice, updated_at FROM featured_slots WHERE slot_id = ?",
+        throw err;
+      }
+    })(),
+    (async () => {
+      try {
+        return await db.execute({
+          sql: "SELECT post_id, locked_until, admin_choice, updated_at FROM featured_slots WHERE slot_id = ?",
+          args: [heroSlotId],
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (/no such column: admin_choice/i.test(message)) {
+          return db.execute({
+            sql: "SELECT post_id, locked_until, updated_at FROM featured_slots WHERE slot_id = ?",
             args: [heroSlotId],
           });
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : String(err);
-          if (/no such column: admin_choice/i.test(message)) {
-            return db.execute({
-              sql: "SELECT post_id, locked_until, updated_at FROM featured_slots WHERE slot_id = ?",
-              args: [heroSlotId],
-            });
-          }
-          throw err;
         }
-      })(),
-    ]);
+        throw err;
+      }
+    })(),
+  ]);
 
-    posts = postsResult.rows;
+  posts = postsResult.rows;
+  
+  // 3. Resolve Hero Post
+  heroSlotMeta = toPlain(featuredResult.rows[0] || {});
+  // The scraper never rotates the blog slot, so an admin pick there ends with its lock.
+  const isExpiredBlogPick = heroSlotId === "blog" && !isLockActive(heroSlotMeta?.locked_until);
+  const featuredId = isExpiredBlogPick ? null : heroSlotMeta?.post_id;
+
+  if (featuredId) {
+    // Check if the hero is already in our list of 20
+    const foundInList = posts.find((p) => p.id === featuredId);
     
-    // 3. Resolve Hero Post
-    heroSlotMeta = toPlain(featuredResult.rows[0] || {});
-    const featuredId = heroSlotMeta?.post_id;
-
-    if (featuredId) {
-      // Check if the hero is already in our list of 20
-      const foundInList = posts.find((p) => p.id === featuredId);
-      
-      if (foundInList) {
-        heroPost = foundInList;
-      } else {
-        // If not (it's an older story explicitly featured), fetch it specifically
-        const heroResult = await db.execute({
-          sql: "SELECT * FROM posts WHERE id = ?",
-          args: [featuredId],
-        });
-        if (heroResult.rows.length > 0) {
-          heroPost = heroResult.rows[0];
-        }
+    if (foundInList) {
+      heroPost = foundInList;
+    } else {
+      // If not (it's an older story explicitly featured), fetch it specifically
+      const heroResult = await db.execute({
+        sql: "SELECT * FROM posts WHERE id = ?",
+        args: [featuredId],
+      });
+      if (heroResult.rows.length > 0) {
+        heroPost = heroResult.rows[0];
       }
     }
-  } catch (err) {
-    console.error("🔥 Database Error:", err);
-    // Silent fail: posts will be empty, UI will show empty state
+  }
+
+  // Only an admin can put a story from another category on a category page.
+  if (selectedCategory && heroPost && heroPost.category !== selectedCategory && !heroSlotMeta.admin_choice) {
+    heroPost = null;
   }
 
   // Fallback: If no Featured Slot is set, just take the first post

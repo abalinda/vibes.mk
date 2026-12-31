@@ -27,7 +27,7 @@ const formatDuration = (isoDate?: string | null) => {
 
   const diffMs = Date.now() - parsed.getTime();
   const diffMinutes = Math.max(0, Math.floor(diffMs / 60000));
-  const hours = (Math.floor(diffMinutes / 60)-1);
+  const hours = Math.floor(diffMinutes / 60);
   const minutes = diffMinutes % 60;
 
   if (hours <= 0) return `${minutes} мин.`;
@@ -44,7 +44,7 @@ const formatLockCountdown = (isoDate?: string | null) => {
   if (diffMs <= 0) return null;
   const minutes = Math.ceil(diffMs / 60000);
   const mins = minutes % 60;
-  const hours = (Math.floor(minutes / 60)-1);
+  const hours = Math.floor(minutes / 60);
   return hours > 0 ? `${hours}ч ${mins}м` : `${mins}м`;
 };
 

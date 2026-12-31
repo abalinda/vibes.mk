@@ -329,6 +329,9 @@ A bold mono label that fronts curated copy to make it scannable (the Axios "why-
 - **Invite panels:** add a soft yellow radial/linear glow (see §3 soft fills).
 - **Z-index ladder (keep consistent):** content `z-20` → sticky nav `z-50` → drawer `z-[60]` → search dropdown `z-[70]` → welcome modal `z-[80]`.
 
+### Message page (error, not found)
+`<MessagePage title text>` (`app/_components/message-page.tsx`): site navigation, the muted ray-burst (§6 empty-state size), one serif headline, one sentence, and a PRIMARY + GHOST button pair as children. Used by `app/error.tsx` and `app/not-found.tsx`. Say what happened and what to do next; no jokes, no error codes.
+
 ### "Read more" affordance
 ```tsx
 <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest
@@ -401,6 +404,8 @@ The blog editor (`app/admin/blog/[id]/editor.tsx`) drops the site nav for a **fo
 | Counter | "Прикажани {n} / {total}" |
 | Sign-in invite | "Вклучи се", "Управувај со твоите вести, сочувај написи и добиј персонализирани вибрации." |
 | Empty state | "Нема пронајдени приказни" |
+| Error | "Нешто тргна наопаку" / "Пробај повторно" |
+| Not found | "Страницата не е пронајдена" |
 | Welcome | "Еј, добредојде на Vibes!" |
 | Sections | "Последни новости", "Останати приказни", "Архива", "Најново" |
 | Hero curated eyebrow | "Избор на денот" |

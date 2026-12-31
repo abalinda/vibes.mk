@@ -30,17 +30,11 @@ const NavFallback = () => (
 );
 
 export default async function LatestStoriesPage() {
-  let posts: any[] = [];
-
-  try {
-    const result = await db.execute({
-      sql: "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 150",
-      args: [],
-    });
-    posts = JSON.parse(JSON.stringify(result.rows));
-  } catch (err) {
-    console.error("Failed to fetch latest posts:", err);
-  }
+  const result = await db.execute({
+    sql: "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 150",
+    args: [],
+  });
+  const posts: any[] = JSON.parse(JSON.stringify(result.rows));
 
   return (
     <main className="min-h-screen bg-paper text-ink pb-20">

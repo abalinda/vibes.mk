@@ -21,14 +21,20 @@ export const formatRelativeTime = (value?: string | null, nowValue?: number): st
   return `пред ${diffDays} дена`;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Picks the best available timestamp for a post (scraped_at, falling back to
- * published_at) and returns its relative-time label.
+ * Relative-time label for a post. Uses scraped_at, except when the story was
+ * published over a day before we found it: then it shows its real age.
  */
 export const getRelativePostTime = (
   post: { scraped_at?: string | null; published_at?: string | null } | null | undefined,
   nowValue?: number,
 ): string => {
+  const scraped = Date.parse(post?.scraped_at ?? "");
+  const published = Date.parse(post?.published_at ?? "");
+  if (scraped - published > DAY_MS) return formatRelativeTime(post?.published_at, nowValue);
+
   const primary = formatRelativeTime(post?.scraped_at, nowValue);
   if (primary !== "Неодамна") return primary;
   return formatRelativeTime(post?.published_at, nowValue);

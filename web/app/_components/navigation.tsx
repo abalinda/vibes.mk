@@ -200,7 +200,9 @@ const NavSearch = ({
     captureArticleClick(result, "search");
     setIsOpenDropdown(false);
     onNavigate?.();
-    router.push(href);
+    // /go redirects to another site. router.push would fetch it first and count the click twice.
+    if (result.category === "Blog") router.push(href);
+    else window.location.assign(href);
   };
 
   const showEmptyState =

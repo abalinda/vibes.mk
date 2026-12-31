@@ -1,7 +1,7 @@
 'use server';
 
 import { db } from "@/lib/db";
-import { buildSearchVariants } from "@/lib/transliterate";
+import { buildSearchVariants, searchWords } from "@/lib/transliterate";
 
 const WEIGHTS = {
   title: 100,
@@ -11,16 +11,17 @@ const WEIGHTS = {
 };
 
 const MIN_SEARCH_LENGTH = 2;
+const MAX_RESULTS = 200;
 
 // D1 rejects LIKE patterns longer than 50 bytes (about 24 Cyrillic letters), so longer
 // terms use instr(). lower() only affects Latin letters in SQLite, which gives instr()
 // the same matching as LIKE: Latin ignores case, Cyrillic does not.
 const MAX_LIKE_BYTES = 50;
 const matcher = (variant: string) => {
-  const pattern = `%${variant}%`;
+  const pattern = `%${variant.replace(/[\\%_]/g, "\\$&")}%`;
   return new TextEncoder().encode(pattern).length <= MAX_LIKE_BYTES
-    ? { clause: (column: string) => `${column} LIKE ?`, arg: pattern }
-    : { clause: (column: string) => `instr(lower(${column}), lower(?)) > 0`, arg: variant };
+    ? { clause: (column: string, p: string) => `${column} LIKE ${p} ESCAPE '\\'`, arg: pattern }
+    : { clause: (column: string, p: string) => `instr(lower(${column}), lower(${p})) > 0`, arg: variant };
 };
 
 export type SearchResult = {
@@ -54,105 +55,59 @@ export async function searchPosts(input: SearchRequest): Promise<SearchResult[]>
     toDate = null,
   } = input;
 
-  const normalizedQuery = (query ?? "").trim();
+  const normalizedQuery = String(query ?? "").trim();
   if (normalizedQuery.length < MIN_SEARCH_LENGTH) return [];
 
-  const variants = buildSearchVariants(normalizedQuery);
-  if (variants.length === 0) return [];
-
+  // Each word must appear somewhere in the post, in any script and letter case.
+  // 8 words x 9 variants + 4 filters stays under D1's 100 bound parameters.
+  const terms = searchWords(normalizedQuery).slice(0, 8);
+  if (terms.length === 0) return [];
   const args: (string | number)[] = [];
-  const whereConditions: string[] = [];
-  const scoreCases: string[] = [];
+  const bind = (value: string | number) => `?${args.push(value)}`;
+  const words = terms.map((word) =>
+    buildSearchVariants(word).map((variant) => {
+      const { clause, arg } = matcher(variant);
+      const param = bind(arg);
+      return (column: string) => clause(column, param);
+    }),
+  );
+  const columns = Object.keys(WEIGHTS) as (keyof typeof WEIGHTS)[];
+  const inColumn = (word: (typeof words)[number], column: string) => `(${word.map((m) => m(column)).join(" OR ")})`;
 
-  // --- CHANGED LOGIC HERE ---
-  // We removed LOWER(). We now rely on the variants having the correct casing.
-  // SQLite LIKE is case-sensitive for Unicode, so 'Македонија' matches 'Македонија'
-  
-  variants.forEach((variant) => {
-    const { clause, arg } = matcher(variant);
-
-    // RELEVANCE SCORE
-    // We check exact case matches against the DB
-    scoreCases.push(`(CASE WHEN ${clause("title")} THEN ${WEIGHTS.title} ELSE 0 END)`);
-    args.push(arg);
-    
-    scoreCases.push(`(CASE WHEN ${clause("teaser")} THEN ${WEIGHTS.teaser} ELSE 0 END)`);
-    args.push(arg);
-    
-    scoreCases.push(`(CASE WHEN ${clause("source")} THEN ${WEIGHTS.source} ELSE 0 END)`);
-    args.push(arg);
-
-    scoreCases.push(`(CASE WHEN ${clause("summary")} THEN ${WEIGHTS.summary} ELSE 0 END)`);
-    args.push(arg);
-  });
-
-  const relevanceClause = `(${scoreCases.join(" + ")}) as relevance`;
-
-  // FILTERING
-  const orConditions: string[] = [];
-  variants.forEach((variant) => {
-    const { clause, arg } = matcher(variant);
-
-    // Check main fields without LOWER()
-    orConditions.push(clause("title"));
-    args.push(arg);
-    orConditions.push(clause("teaser"));
-    args.push(arg);
-    orConditions.push(clause("summary"));
-    args.push(arg);
-    orConditions.push(clause("source"));
-    args.push(arg);
-  });
-  
-  whereConditions.push(`(${orConditions.join(" OR ")})`);
-
-  if (category) {
-    whereConditions.push("category = ?");
-    args.push(category);
-  }
-  if (fromDate) {
-    whereConditions.push("date(published_at) >= ?");
-    args.push(fromDate);
-  }
-  if (toDate) {
-    whereConditions.push("date(published_at) <= ?");
-    args.push(toDate);
-  }
+  const relevance = columns
+    .map((c) => `(CASE WHEN ${words.map((w) => inColumn(w, c)).join(" AND ")} THEN ${WEIGHTS[c]} ELSE 0 END)`)
+    .join(" + ");
+  const where = words.map((w) => `(${columns.map((c) => inColumn(w, c)).join(" OR ")})`);
+  if (category) where.push(`category = ${bind(category)}`);
+  if (fromDate) where.push(`date(published_at) >= ${bind(fromDate)}`);
+  if (toDate) where.push(`date(published_at) <= ${bind(toDate)}`);
 
   const sql = `
-    SELECT 
-      id, title, category, source, published_at, scraped_at, 
-      teaser, summary, image_url, link,
-      ${relevanceClause}
+    SELECT id, title, category, source, published_at, scraped_at, teaser, summary, image_url, link,
+      (${relevance}) AS relevance
     FROM posts
-    WHERE ${whereConditions.join(" AND ")}
+    WHERE ${where.join(" AND ")}
     ORDER BY relevance DESC, COALESCE(published_at, scraped_at) DESC
-    LIMIT ?
+    LIMIT ${bind(Math.min(Math.max(Math.trunc(Number(limit)) || 20, 1), MAX_RESULTS))}
   `;
-  
-  args.push(limit);
 
-  try {
-    const result = await db.execute({ sql, args });
-    
-    return result.rows.map((row) => {
-      const r = row as Record<string, unknown>;
-      return {
-        id: Number(r.id),
-        title: String(r.title ?? ""),
-        category: (r.category as string | null) ?? null,
-        source: (r.source as string | null) ?? null,
-        published_at: (r.published_at as string | null) ?? null,
-        scraped_at: (r.scraped_at as string | null) ?? null,
-        teaser: (r.teaser as string | null) ?? null,
-        summary: (r.summary as string | null) ?? null,
-        image_url: (r.image_url as string | null) ?? null,
-        link: (r.link as string | null) ?? null,
-        relevance: Number(r.relevance ?? 0),
-      };
-    });
-  } catch (error) {
-    console.error("Search action failed:", error);
-    return [];
-  }
+  // Errors reach the caller, so an outage doesn't look like "no results".
+  const result = await db.execute({ sql, args });
+
+  return result.rows.map((row) => {
+    const r = row as Record<string, unknown>;
+    return {
+      id: Number(r.id),
+      title: String(r.title ?? ""),
+      category: (r.category as string | null) ?? null,
+      source: (r.source as string | null) ?? null,
+      published_at: (r.published_at as string | null) ?? null,
+      scraped_at: (r.scraped_at as string | null) ?? null,
+      teaser: (r.teaser as string | null) ?? null,
+      summary: (r.summary as string | null) ?? null,
+      image_url: (r.image_url as string | null) ?? null,
+      link: (r.link as string | null) ?? null,
+      relevance: Number(r.relevance ?? 0),
+    };
+  });
 }

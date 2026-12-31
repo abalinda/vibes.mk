@@ -40,9 +40,12 @@ const EmptyState = () => (
 export default async function AllStoriesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; category?: string; cat?: string; q?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
+  // A repeated parameter (?q=a&q=b) arrives as an array: use the first value.
+  const params = Object.fromEntries(
+    Object.entries(await searchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
+  );
   
   const fromDate = params.from || null;
   const toDate = params.to || null;
@@ -55,45 +58,41 @@ export default async function AllStoriesPage({
 
   // Construct SQL dynamically
   let posts: any[] = [];
-  try {
-    if (searchQuery.length >= 2) {
-      posts = await searchPosts({
-        query: searchQuery,
-        limit: 200,
-        category: categoryFilter,
-        fromDate,
-        toDate,
-      });
-    } else {
-      let sql = "SELECT * FROM posts";
-      const args: any[] = [];
-      const conditions: string[] = [];
+  if (searchQuery.length >= 2) {
+    posts = await searchPosts({
+      query: searchQuery,
+      limit: 200,
+      category: categoryFilter,
+      fromDate,
+      toDate,
+    });
+  } else {
+    let sql = "SELECT * FROM posts";
+    const args: any[] = [];
+    const conditions: string[] = [];
 
-      if (categoryFilter) {
-        conditions.push("category = ?");
-        args.push(categoryFilter);
-      }
-
-      if (fromDate) {
-        conditions.push("date(published_at) >= ?");
-        args.push(fromDate);
-      }
-
-      if (toDate) {
-        conditions.push("date(published_at) <= ?");
-        args.push(toDate);
-      }
-
-      if (conditions.length > 0) {
-        sql += " WHERE " + conditions.join(" AND ");
-      }
-
-      sql += " ORDER BY scraped_at DESC LIMIT 150";
-      const result = await db.execute({ sql, args });
-      posts = result.rows;
+    if (categoryFilter) {
+      conditions.push("category = ?");
+      args.push(categoryFilter);
     }
-  } catch (err) {
-    console.error("Failed to fetch archive:", err);
+
+    if (fromDate) {
+      conditions.push("date(published_at) >= ?");
+      args.push(fromDate);
+    }
+
+    if (toDate) {
+      conditions.push("date(published_at) <= ?");
+      args.push(toDate);
+    }
+
+    if (conditions.length > 0) {
+      sql += " WHERE " + conditions.join(" AND ");
+    }
+
+    sql += " ORDER BY scraped_at DESC LIMIT 150";
+    const result = await db.execute({ sql, args });
+    posts = result.rows;
   }
 
   const storiesLabel = posts.length === 1 ? "приказна" : "приказни";

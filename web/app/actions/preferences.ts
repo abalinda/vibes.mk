@@ -13,7 +13,7 @@ export async function getPreferences(): Promise<PreferencesState | null> {
   if (!userId) return null;
   try {
     const jars = await getJars(userId);
-    return { hasPrefs: jars.length > 0, jars };
+    return { hasPrefs: jars.some((j) => j.picked), jars };
   } catch (error) {
     console.error("getPreferences failed:", error);
     return null;

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { isAdminEmail } from "@/lib/admins";
 
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+const SLOT_IDS = ["main", "tech", "culture", "lifestyle", "business", "sports", "blog"];
 
 const BASE_SLOT_SELECT = `
   SELECT
@@ -145,17 +146,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Недостигаат slotId или postId." }, { status: 400 });
   }
 
+  if (!SLOT_IDS.includes(slotId)) {
+    return NextResponse.json({ error: "Slot not found." }, { status: 404 });
+  }
+
   try {
     await ensureAdminChoiceColumn();
+
+    // The scraper seeds every slot except "blog".
+    await db.execute({
+      sql: "INSERT OR IGNORE INTO featured_slots (slot_id, label) VALUES (?, ?)",
+      args: [slotId, slotId === "blog" ? "Blog" : slotId],
+    });
 
     const slotResult = await db.execute({
       sql: "SELECT locked_until FROM featured_slots WHERE slot_id = ? LIMIT 1",
       args: [slotId],
     });
-
-    if (slotResult.rows.length === 0) {
-      return NextResponse.json({ error: "Slot not found." }, { status: 404 });
-    }
 
     const lockedUntilRaw = slotResult.rows[0].locked_until as string | null;
     const lockedDate = lockedUntilRaw ? new Date(lockedUntilRaw) : null;
