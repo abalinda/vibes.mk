@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { isAdminEmail } from "@/lib/admins";
 
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
@@ -79,7 +79,7 @@ const requireAdmin = async () => {
 
 const ensureAdminChoiceColumn = async () => {
   try {
-    await turso.execute({ sql: "ALTER TABLE featured_slots ADD COLUMN admin_choice INTEGER DEFAULT 0" });
+    await db.execute({ sql: "ALTER TABLE featured_slots ADD COLUMN admin_choice INTEGER DEFAULT 0" });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     if (!/duplicate column/i.test(message)) {
@@ -98,7 +98,7 @@ export async function GET(request: Request) {
 
   try {
     await ensureAdminChoiceColumn();
-    const result = await turso.execute({
+    const result = await db.execute({
       sql: `${BASE_SLOT_SELECT} ORDER BY fs.slot_id`,
     });
 
@@ -106,7 +106,7 @@ export async function GET(request: Request) {
     let recentPosts: Record<string, unknown>[] = [];
 
     if (includePosts) {
-      const posts = await turso.execute({
+      const posts = await db.execute({
         sql: `
           SELECT id, title, source, category, teaser, image_url, published_at, scraped_at
           FROM posts
@@ -148,7 +148,7 @@ export async function POST(request: Request) {
   try {
     await ensureAdminChoiceColumn();
 
-    const slotResult = await turso.execute({
+    const slotResult = await db.execute({
       sql: "SELECT locked_until FROM featured_slots WHERE slot_id = ? LIMIT 1",
       args: [slotId],
     });
@@ -171,7 +171,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const postExists = await turso.execute({
+    const postExists = await db.execute({
       sql: "SELECT id FROM posts WHERE id = ?",
       args: [postId],
     });
@@ -182,7 +182,7 @@ export async function POST(request: Request) {
 
     const newLockUntil = new Date(Date.now() + FOUR_HOURS_MS).toISOString();
 
-    await turso.execute({
+    await db.execute({
       sql: `
         UPDATE featured_slots
         SET
@@ -196,7 +196,7 @@ export async function POST(request: Request) {
       args: [postId, newLockUntil, slotId],
     });
 
-    const refreshed = await turso.execute({
+    const refreshed = await db.execute({
       sql: `${BASE_SLOT_SELECT} WHERE fs.slot_id = ? LIMIT 1`,
       args: [slotId],
     });

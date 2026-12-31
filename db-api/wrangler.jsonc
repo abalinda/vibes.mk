@@ -1,0 +1,17 @@
+{
+  // Deploy from this folder: npx wrangler deploy
+  // The token is a secret: npx wrangler secret put API_TOKEN
+  "name": "vibes-db-api",
+  "main": "src/index.js",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vibes-mk",
+      "database_id": "8506a4a1-e81c-4b60-b283-f3b05db6f518"
+    }
+  ],
+  "observability": { "enabled": true }
+}

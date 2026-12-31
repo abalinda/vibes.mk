@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { forbidden, getAdmin } from "@/lib/blog-admin";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const id = Number((await params).id);
   const now = new Date().toISOString();
 
-  const rs = await turso.execute({
+  const rs = await db.execute({
     sql: `UPDATE blog_drafts
           SET review_status = 'pending', review_json = NULL, review_error = NULL, review_requested_at = ?
           WHERE id = ? AND review_status NOT IN ('pending', 'running')`,

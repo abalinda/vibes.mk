@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { isAdminEmail } from "@/lib/admins";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 
 export type BlogReview = { title: string; teaser: string; content_html: string; notes: string[] };
 
@@ -36,7 +36,7 @@ export const forbidden = () => NextResponse.json({ error: "Неовластен 
 // ponytail: per-isolate memo; the DDL is idempotent so a cold start just re-runs it.
 let ensured: Promise<unknown> | null = null;
 export function ensureBlogDraftsTable() {
-  ensured ??= turso
+  ensured ??= db
     .batch(
       [
         `CREATE TABLE IF NOT EXISTS blog_drafts (
@@ -58,7 +58,6 @@ export function ensureBlogDraftsTable() {
         // One edit-draft per published post.
         `CREATE UNIQUE INDEX IF NOT EXISTS blog_drafts_post_id ON blog_drafts(post_id) WHERE post_id IS NOT NULL`,
       ],
-      "write"
     )
     .catch((err) => {
       ensured = null;
@@ -93,6 +92,6 @@ export function toDraft(row: any): BlogDraft {
 
 export async function getDraft(id: number) {
   await ensureBlogDraftsTable();
-  const rs = await turso.execute({ sql: "SELECT * FROM blog_drafts WHERE id = ?", args: [id] });
+  const rs = await db.execute({ sql: "SELECT * FROM blog_drafts WHERE id = ?", args: [id] });
   return rs.rows[0] ? toDraft(rs.rows[0]) : null;
 }

@@ -8,12 +8,13 @@
     "build:worker": "npx --package @opennextjs/cloudflare opennextjs-cloudflare build",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
+    "db:migrate:local": "wrangler d1 migrations apply vibes-mk --local",
+    "db:check": "NEXT_RUNTIME=nodejs tsx scripts/personalization-db-check.ts"
   },
   "dependencies": {
     "@clerk/localizations": "^3.30.1",
     "@clerk/nextjs": "^6.36.0",
-    "@libsql/client": "^0.15.15",
     "@next/third-parties": "^16.0.7",
     "@supabase/supabase-js": "^2.86.0",
     "date-fns": "^4.1.0",

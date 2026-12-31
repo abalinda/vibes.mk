@@ -24,25 +24,25 @@ Automated news aggregator for [vibes.mk](https://vibes.mk) - scraping 95+ Macedo
 
 ## Status
 
-🟢 **Running** — Docker container on a private Hetzner VPS, processing feeds every 15 minutes (migrated off HuggingFace Spaces, Aug 2026; the old Space is paused/deprecated).
+Docker container on a private boat.dev VPS, processing feeds every 15 minutes (the old HuggingFace Space is paused/deprecated).
 
 ## Architecture
 
 ```
-RSS Feeds → Fetch → Claude curation → Turso DB → vibes.mk
+RSS Feeds → Fetch → Claude curation → vibes-db-api Worker → Cloudflare D1 → vibes.mk
 ```
 
 - **Language**: Python 3.11
 - **AI**: Claude Code CLI (Claude Max subscription; see `TRIAL_SETUP.md`)
-- **Database**: Turso (libSQL)
-- **Deployment**: Docker Compose on a private Hetzner VPS (1.5 GB memory cap, localhost-only health server on 7860)
+- **Database**: Cloudflare D1, through the `vibes-db-api` Worker (`../db-api`)
+- **Deployment**: Docker Compose on a private boat.dev VPS (1.5 GB memory cap, localhost-only health server on 7860)
 
 ## Environment Variables
 
 Required secrets (in production: `.env` next to the compose file on the box; locally: `.env.local`):
 
-- `TURSO_DATABASE_URL`: Your Turso database URL
-- `TURSO_AUTH_TOKEN`: Turso authentication token
+- `DB_API_URL`: address of the `vibes-db-api` Worker (already set in `docker-compose.yml`)
+- `DB_API_TOKEN`: same value as that Worker's `API_TOKEN` secret
 - `CLAUDE_CODE_OAUTH_TOKEN`: Claude Max OAuth token for AI curation (mint with `claude setup-token`)
 
 Optional tuning variables are documented in `TRIAL_SETUP.md` (`CLAUDE_MODEL`, `MAX_AI_ARTICLES_PER_RUN`, etc.).

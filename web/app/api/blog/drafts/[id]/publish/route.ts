@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { forbidden, getAdmin, getDraft } from "@/lib/blog-admin";
 import { normalizeImageUrl } from "@/lib/images";
 import { sanitizeRichText, stripHtml } from "@/lib/rich-text";
@@ -29,7 +29,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 
   let postId: number;
   if (draft.postId) {
-    const [update] = await turso.batch(
+    const [update] = await db.batch(
       [
         {
           sql: `UPDATE posts SET title = ?, teaser = ?, summary = ?, content = ?, image_url = ?, source = ?, updated_at = ?
@@ -42,7 +42,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
           args: [draft.id, draft.postId],
         },
       ],
-      "write"
     );
     if (!update.rowsAffected) {
       return NextResponse.json({ error: "Оригиналната објава повеќе не постои." }, { status: 404 });
@@ -58,7 +57,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
         .replace(/^-+|-+$/g, "")
         .slice(0, 60) || "blog";
     const link = `blog-${slug}-${Math.random().toString(36).slice(2, 8)}`;
-    const [insert] = await turso.batch(
+    const [insert] = await db.batch(
       [
         {
           sql: `INSERT INTO posts (title, link, source, category, teaser, summary, content, image_url, published_at, scraped_at, updated_at)
@@ -67,7 +66,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
         },
         { sql: "DELETE FROM blog_drafts WHERE id = ?", args: [draft.id] },
       ],
-      "write"
     );
     postId = Number(insert.rows[0].id);
   }

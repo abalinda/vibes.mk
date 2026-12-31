@@ -2,7 +2,7 @@
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { SignInButton, UserProfile } from "@clerk/nextjs";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { profileShares } from "@/lib/personalization";
 import { getJars, ensurePersonalizationTables } from "@/lib/personalization-db";
 import { getSavedPosts } from "@/app/actions/bookmarks";
@@ -34,7 +34,7 @@ const SectionError = ({ label }: { label: string }) => (
 
 async function getHistory(userId: string) {
   await ensurePersonalizationTables();
-  const result = await turso.execute({
+  const result = await db.execute({
     sql: `SELECT p.*, c.clicked_at
           FROM user_clicks c
           JOIN posts p ON p.id = c.post_id

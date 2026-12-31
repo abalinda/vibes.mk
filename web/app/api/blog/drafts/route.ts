@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { ensureBlogDraftsTable, forbidden, getAdmin, toDraft } from "@/lib/blog-admin";
 
 export const dynamic = "force-dynamic";
@@ -9,12 +9,11 @@ export async function GET() {
   if (!(await getAdmin())) return forbidden();
   await ensureBlogDraftsTable();
 
-  const [drafts, posts] = await turso.batch(
+  const [drafts, posts] = await db.batch(
     [
       "SELECT * FROM blog_drafts ORDER BY updated_at DESC",
       "SELECT id, title, published_at, updated_at, image_url FROM posts WHERE category = 'Blog' ORDER BY published_at DESC LIMIT 200",
     ],
-    "read"
   );
 
   return NextResponse.json({
@@ -39,17 +38,17 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
 
   if (postId) {
-    const existing = await turso.execute({ sql: "SELECT id FROM blog_drafts WHERE post_id = ?", args: [postId] });
+    const existing = await db.execute({ sql: "SELECT id FROM blog_drafts WHERE post_id = ?", args: [postId] });
     if (existing.rows[0]) return NextResponse.json({ id: Number(existing.rows[0].id) });
 
-    const post = await turso.execute({
+    const post = await db.execute({
       sql: "SELECT title, teaser, summary, content, image_url, source FROM posts WHERE id = ? AND category = 'Blog'",
       args: [postId],
     });
     const p = post.rows[0];
     if (!p) return NextResponse.json({ error: "Објавата не постои." }, { status: 404 });
 
-    const rs = await turso.execute({
+    const rs = await db.execute({
       sql: `INSERT INTO blog_drafts (post_id, title, teaser, content_html, cover_url, author, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       args: [
@@ -66,7 +65,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ id: Number(rs.rows[0].id) });
   }
 
-  const rs = await turso.execute({
+  const rs = await db.execute({
     sql: "INSERT INTO blog_drafts (author, created_at, updated_at) VALUES (?, ?, ?) RETURNING id",
     args: [admin.name, now, now],
   });

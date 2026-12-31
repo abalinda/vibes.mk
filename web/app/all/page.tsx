@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { CategoryNav, NavBar } from "../_components/navigation";
 import { DateFilter } from "./date-filter";
 import { SearchBar } from "./search-bar";
@@ -89,7 +89,7 @@ export default async function AllStoriesPage({
       }
 
       sql += " ORDER BY scraped_at DESC LIMIT 150";
-      const result = await turso.execute({ sql, args });
+      const result = await db.execute({ sql, args });
       posts = result.rows;
     }
   } catch (err) {

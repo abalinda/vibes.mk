@@ -2,7 +2,7 @@
 'use server';
 
 import { resolveUserId } from "@/lib/dev-user";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { bumpJar, ensurePersonalizationTables } from "@/lib/personalization-db";
 
 export type SavedPost = {
@@ -26,26 +26,26 @@ export async function toggleBookmark(postId: number): Promise<{ saved: boolean }
 
   try {
     await ensurePersonalizationTables();
-    const existing = await turso.execute({
+    const existing = await db.execute({
       sql: "SELECT 1 FROM user_saved_posts WHERE user_id = ? AND post_id = ? LIMIT 1",
       args: [userId, postId],
     });
 
     if (existing.rows.length > 0) {
-      await turso.execute({
+      await db.execute({
         sql: "DELETE FROM user_saved_posts WHERE user_id = ? AND post_id = ?",
         args: [userId, postId],
       });
       return { saved: false };
     }
 
-    const post = await turso.execute({
+    const post = await db.execute({
       sql: "SELECT category FROM posts WHERE id = ? LIMIT 1",
       args: [postId],
     });
     if (post.rows.length === 0) return null;
 
-    await turso.execute({
+    await db.execute({
       sql: "INSERT INTO user_saved_posts (user_id, post_id, saved_at) VALUES (?, ?, ?)",
       args: [userId, postId, new Date().toISOString()],
     });
@@ -71,10 +71,10 @@ export async function getSavedIds(postIds: number[]): Promise<number[]> {
 
   try {
     await ensurePersonalizationTables();
-    const placeholders = ids.map(() => "?").join(",");
-    const result = await turso.execute({
-      sql: `SELECT post_id FROM user_saved_posts WHERE user_id = ? AND post_id IN (${placeholders})`,
-      args: [userId, ...ids],
+    const result = await db.execute({
+      // One JSON parameter instead of one per id: D1 allows at most 100 per query.
+      sql: "SELECT post_id FROM user_saved_posts WHERE user_id = ? AND post_id IN (SELECT value FROM json_each(?))",
+      args: [userId, JSON.stringify(ids)],
     });
     return result.rows.map((row) => Number(row.post_id));
   } catch (error) {
@@ -89,7 +89,7 @@ export async function getSavedPosts(): Promise<SavedPost[]> {
 
   try {
     await ensurePersonalizationTables();
-    const result = await turso.execute({
+    const result = await db.execute({
       sql: `SELECT p.id, p.title, p.category, p.source, p.image_url, p.teaser,
                    p.published_at, p.scraped_at, p.link, s.saved_at
             FROM user_saved_posts s

@@ -2,7 +2,7 @@
 import { Suspense } from "react";
 import { SignInButton } from "@clerk/nextjs";
 import { resolveUserId } from "@/lib/dev-user";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { rankPosts, profileShares, FEED_FETCH_LIMIT } from "@/lib/personalization";
 import { getPreferences } from "@/app/actions/preferences";
 import { CategoryNav, NavBar } from "../_components/navigation";
@@ -61,7 +61,7 @@ export default async function ForYouPage({
     } else {
       let posts: any[] = [];
       try {
-        const result = await turso.execute({
+        const result = await db.execute({
           sql: `SELECT * FROM posts ORDER BY scraped_at DESC LIMIT ${FEED_FETCH_LIMIT}`,
           args: [],
         });

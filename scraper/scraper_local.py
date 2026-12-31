@@ -11,18 +11,11 @@ from urllib.parse import urljoin
 from dotenv import load_dotenv
 from bs4 import BeautifulSoup
 from curator_claude import analyze_news_batch, ModelExhaustedError
+from db import get_db_client
 import cloudscraper
-import libsql_client
 
 # Load environment variables
 load_dotenv()
-
-# ---- Turso Setup ----
-URL = os.getenv("TURSO_DATABASE_URL")
-TOKEN = os.getenv("TURSO_AUTH_TOKEN")
-
-if not URL or not TOKEN:
-    raise ValueError("❌ Missing TURSO_DATABASE_URL or TURSO_AUTH_TOKEN")
 
 # ---- Config ----
 HERO_ROTATION_MINUTES = 60
@@ -278,8 +271,10 @@ def filter_existing_links(articles):
         client.close()
         existing = {row[0] for row in rs.rows}
     except Exception as e:
-        print(f"⚠️ Skipping duplicate filter due to DB error: {e}")
-        return articles
+        # Never treat "couldn't check" as "all new": that would send every article to
+        # Claude again on each run. They stay unsaved, so the next run picks them up.
+        print(f"⚠️ Skipping {len(articles)} articles, duplicate check failed: {e}")
+        return []
 
     filtered = []
     skipped = 0
@@ -485,9 +480,6 @@ TARGET_FEEDS = [
     {"url": "https://kumanovonews.mk/rss", "source": "Kumanovo News", "curate": True},
     {"url": "https://strumicadenes.mk/feed/", "source": "Strumica Denes", "curate": True},
 ]
-
-def get_db_client():
-    return libsql_client.create_client_sync(URL, auth_token=TOKEN)
 
 def clean_html_summary(html_content):
     if not html_content:
@@ -802,14 +794,14 @@ def rotate_featured_slots(curated_articles, ai_available=True):
         except Exception:
             pass
 
-def turso_persist_worker():
+def persist_worker():
     """Background thread that writes to DB as fast as items arrive."""
     try:
         writer_client = get_db_client()
         print(f"💾 Persistence worker started at {datetime.now(timezone.utc).isoformat()}.")
     except Exception as e:
         print(f"🔥 CRITICAL: Persistence worker failed to connect to DB: {e}")
-        print(f"🔥 DB writes will FAIL. Check TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.")
+        print(f"🔥 DB writes will FAIL. Check DB_API_URL and DB_API_TOKEN.")
         return
     
     while not persist_stop_event.is_set() or not persist_queue.empty():
@@ -857,7 +849,7 @@ def turso_persist_worker():
                     # (direct-save feeds, legacy rows) so existing behaviour is preserved.
                     int(bool(art.get('good_vibes', True))),
                 ]
-                statements.append(libsql_client.Statement(sql, params))
+                statements.append((sql, params))
 
             print(f"💾 Writing batch of {len(batch_items)} items to DB...")
             writer_client.batch(statements)
@@ -877,6 +869,15 @@ def turso_persist_worker():
 
 def process_feeds():
     global last_curation_at
+
+    # Without the database nothing can be deduplicated or saved, so don't spend Claude on it.
+    try:
+        _ping_client = get_db_client()
+        _ping_client.execute("SELECT id FROM posts LIMIT 1")
+        _ping_client.close()
+    except Exception as e:
+        print(f"🛑 Database unavailable, skipping this run: {e}")
+        return
 
     # 1. Setup
     direct_seen_links.clear()
@@ -907,7 +908,7 @@ def process_feeds():
     # 2. Start Worker
     global persist_stop_event
     persist_stop_event = Event()
-    worker = Thread(target=turso_persist_worker)
+    worker = Thread(target=persist_worker)
     worker.start()
 
     ai_budget = AIBudget(MAX_AI_ARTICLES_PER_RUN)

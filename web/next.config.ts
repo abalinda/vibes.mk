@@ -14,7 +14,6 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
-  transpilePackages: ["@libsql/client"],
   // serverExternalPackages: ["@clerk/nextjs", "posthog-node"],
   // Pin the workspace root to this folder so Turbopack ignores the stray
   // lockfiles in the repo root and the home directory.

@@ -5,7 +5,7 @@ The web editor sets `blog_drafts.review_status = 'pending'`; this loop (a daemon
 started from run_local.py) claims one pending draft at a time, asks Claude (same Claude
 Code CLI + Max OAuth session the curator uses) for an edited version, and writes it back
 as `review_json` = {title, teaser, content_html, notes[]} with status 'done' / 'failed'.
-The web never gets an inbound connection to the box — Turso is the queue.
+The web never gets an inbound connection to the box — the database is the queue.
 """
 
 import json
@@ -160,7 +160,7 @@ def review_one(client) -> bool:
 
 def blog_review_loop():
     """Daemon-thread entry point. Independent of the 15-min scrape job."""
-    from scraper_local import get_db_client
+    from db import get_db_client
 
     print(f"📝 Blog review worker polling every {POLL_INTERVAL_S}s", flush=True)
     client = None

@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Suspense } from "react";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { CategoryNav, NavBar } from "../_components/navigation";
 import { LatestFeed } from "./latest-feed";
 
-export const revalidate = 60;
+// Rendered per request: a build has no access to the production database.
+export const dynamic = "force-dynamic";
 
 const EmptyState = () => (
   <div className="py-24 px-6 text-center border-2 border-dashed border-line-soft rounded-lg bg-surface-2">
@@ -32,7 +33,7 @@ export default async function LatestStoriesPage() {
   let posts: any[] = [];
 
   try {
-    const result = await turso.execute({
+    const result = await db.execute({
       sql: "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 150",
       args: [],
     });

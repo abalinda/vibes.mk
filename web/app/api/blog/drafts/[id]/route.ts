@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { turso } from "@/lib/turso";
+import { db } from "@/lib/db";
 import { forbidden, getAdmin, getDraft } from "@/lib/blog-admin";
 import { sanitizeRichText } from "@/lib/rich-text";
 
@@ -38,7 +38,7 @@ export async function PUT(request: Request, { params }: Ctx) {
   sets.push("updated_at = ?");
   args.push(new Date().toISOString(), id);
 
-  const rs = await turso.execute({ sql: `UPDATE blog_drafts SET ${sets.join(", ")} WHERE id = ?`, args });
+  const rs = await db.execute({ sql: `UPDATE blog_drafts SET ${sets.join(", ")} WHERE id = ?`, args });
   if (!rs.rowsAffected) return NextResponse.json({ error: "Нема нацрт." }, { status: 404 });
   return NextResponse.json({ ok: true });
 }
@@ -46,6 +46,6 @@ export async function PUT(request: Request, { params }: Ctx) {
 // Discard a draft (never touches the published post).
 export async function DELETE(_req: Request, { params }: Ctx) {
   if (!(await getAdmin())) return forbidden();
-  await turso.execute({ sql: "DELETE FROM blog_drafts WHERE id = ?", args: [Number((await params).id)] });
+  await db.execute({ sql: "DELETE FROM blog_drafts WHERE id = ?", args: [Number((await params).id)] });
   return NextResponse.json({ ok: true });
 }
