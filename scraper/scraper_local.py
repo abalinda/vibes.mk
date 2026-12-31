@@ -32,7 +32,7 @@ USER_AGENT = "Mozilla/5.0 (compatible; RSSReader/1.0)"
 # AI curation throughput — env-tunable so the Space can be dialed up without a redeploy
 # (Claude Max has plenty of headroom). Higher = more articles curated per run, but more
 # Claude calls = more Max quota used + longer wall-clock per run.
-MAX_AI_ARTICLES_PER_RUN = int(os.getenv("MAX_AI_ARTICLES_PER_RUN", "100"))
+MAX_AI_ARTICLES_PER_RUN = int(os.getenv("MAX_AI_ARTICLES_PER_RUN", "500"))
 # All feeds now route through curation, so a cooldown blocks every save — keep this below
 # the run cadence (15 min) so each run curates. Raise it to throttle Max quota.
 MIN_CURATION_INTERVAL_MINUTES = int(os.getenv("MIN_CURATION_INTERVAL_MINUTES", "10"))
@@ -369,7 +369,6 @@ TARGET_FEEDS = [
     # ==========================================
     # 1. TECH & SCIENCE
     # ==========================================
-    {"url": "https://mk.voanews.com/api/z-myil-vomx-tperbtm", "source": "Voice of America", "category": "Tech"},
     {"url": "https://bulevar.mk/category/tehnologija/feed/", "source": "Bulevar", "category": "Tech"},
     {"url": "https://it.mk/feed/", "source": "IT.mk", "category": "Tech"},
     {"url": "https://smartportal.mk/feed/", "source": "Smart Portal", "category": "Tech"},
@@ -384,9 +383,11 @@ TARGET_FEEDS = [
     {"url": "https://avtoplus.mk/category/noviteti/feed/", "source": "Авто Плус", "category": "Tech"},
     {"url": "https://24auto.mk/feed/", "source": "24auto", "category": "Tech"},
     {"url": "https://www.fakulteti.mk/rss/rss.ashx?cat=nauka", "source": "Факултети", "category": "Tech"},
+    {"url": "https://www.fakulteti.mk/rss/rss.ashx?cat=tehnologija", "source": "Факултети", "category": "Tech"},
     # New Tech Additions
-    {"url": "https://gsm.mk/feed/", "source": "GSM.mk", "category": "Tech"},
     {"url": "https://usb.mk/feed/", "source": "USB.mk", "category": "Tech"},
+    {"url": "https://astronomija.mk/feed/", "source": "Скопско астрономско друштво", "category": "Tech"},
+    {"url": "https://automedia.mk/feed/", "source": "Automedia", "category": "Tech"},
 
     # ==========================================
     # 2. CULTURE & LIFESTYLE
@@ -399,7 +400,6 @@ TARGET_FEEDS = [
     {"url": "https://umno.mk/feed/", "source": "Умно", "category": "Culture"},
     {"url": "https://okno.mk/feed", "source": "Окно", "category": "Culture"},
     {"url": "https://tera.mk/category/slobodno-vreme/showbiz/feed/", "source": "Тера", "category": "Culture"},
-    {"url": "https://tera.mk/category/slobodno-vreme/zanimlivosti/feed/", "source": "Тера", "category": "Culture"},
     {"url": "https://antropol.mk/nastani/feed/", "source": "Антропол", "category": "Culture"},
 
 
@@ -409,7 +409,6 @@ TARGET_FEEDS = [
     {"url": "https://off.net.mk/feed", "source": "Off.net", "category": "Lifestyle"},
     {"url": "https://pedijatar.mk/feed/", "source": "Педијатар", "category": "Lifestyle"},
     {"url": "https://fashionel.mk/rss", "source": "Fashionel", "category": "Lifestyle"},
-    {"url": "https://mk.voanews.com/api/ztmyvl-vomx-tpek-tt", "source": "Voice of America", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/zdravje/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/gastro/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/fitnes/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
@@ -427,8 +426,12 @@ TARGET_FEEDS = [
     {"url": "https://popara.mk/feed/", "source": "Popara", "category": "Lifestyle"},
     # {"url": "https://motika.com.mk/feed/", "source": "Motika", "category": "Lifestyle"}, DO NOT DEAL
     {"url": "https://vidivaka.mk/feed/", "source": "Vidi Vaka", "category": "Culture"},
-    {"url": "https://gledaj.mk/feed/", "source": "Gledaj.mk", "category": "Culture"},
-    {"url": "https://plagij.at/feed/", "source": "Plagijat", "category": "Culture"},
+    {"url": "https://kultura24.mk/?feed=rss2", "source": "Култура24", "category": "Culture"},
+    {"url": "https://babambitola.mk/feed/", "source": "Бабам Битола", "category": "Culture"},
+    {"url": "https://marh.mk/feed/", "source": "МАРХ", "category": "Culture"},
+    {"url": "https://deca.mk/feed/", "source": "Deca.mk", "category": "Lifestyle"},
+    {"url": "https://artkujna.mk/feed/", "source": "Арт кујна", "category": "Lifestyle"},
+    {"url": "https://majkaidete.mk/feed/", "source": "Мајка и дете", "category": "Lifestyle"},
 
     # ==========================================
     # 3. SPORTS (Filtered)
@@ -436,13 +439,13 @@ TARGET_FEEDS = [
     {"url": "https://sportplus.mk/feed/", "source": "Sport Plus", "category": "Sports"},
     {"url": "https://topsport.mk/feed/", "source": "Top Sport", "category": "Sports"},
     {"url": "https://ipon.mk/feed/", "source": "Ipon", "category": "Sports"},
-    {"url": "https://www.fakulteti.mk/rss/rss.ashx?cat=sport", "source": "Факултети", "category": "Sports"},
+    {"url": "https://sportskamreza.mk/feed/", "source": "Спортска Мрежа", "category": "Sports"},
+    {"url": "https://24rakomet.mk/feed/", "source": "24 Ракомет", "category": "Sports"},
     # Keeping this section small as most major sports sites are in your Exclusion List.
 
     # ==========================================
     # 4. BUSINESS & FINANCE
     # ==========================================
-    {"url": "https://mk.voanews.com/api/zymyml-vomx-tpet-ty", "source": "Voice of America", "category": "Business"},
     {"url": "https://inovativnost.mk/category/makedonija/feed/", "source": "Иновативност", "category": "Business"},
     {"url": "https://zelenaberza.com.mk/feed/", "source": "Зелена Берза", "category": "Business"},
     # New Business Additions
@@ -450,6 +453,8 @@ TARGET_FEEDS = [
     {"url": "https://bankarstvo.mk/feed/", "source": "Bankarstvo", "category": "Business"},
     {"url": "https://biznisinfo.mk/feed/", "source": "Biznis Info", "category": "Business"},
     {"url": "https://biznisvesti.mk/feed/", "source": "Biznis Vesti", "category": "Business"},
+    {"url": "https://energetika24.mk/feed/", "source": "Енергетика24", "category": "Business"},
+    {"url": "https://izvoz.mk/feed/", "source": "Извоз МК", "category": "Business"},
 
     # ==========================================
     # 5. GENERAL NEWS (Independent/Curated)
@@ -459,7 +464,6 @@ TARGET_FEEDS = [
     {"url": "https://glamur.mk/fashion/feed/", "source": "Glamur", "curate": True},
     {"url": "https://prizma.mk/feed/", "source": "Призма", "curate": True},
     {"url": "https://emagazin.mk/feed/", "source": "еМагазин", "curate": True},
-    {"url": "https://www.slobodnaevropa.mk/api/z_poml-vomx-tpevjpy", "source": "Радио Слободна Европа", "curate": True},
     {"url": "https://skopskoeho.mk/feed/", "source": "Скопско Ехо", "curate": True},
     {"url": "https://vocentar.com/feed/", "source": "Во Центар", "curate": True},
     # Independent Journalism
@@ -468,21 +472,30 @@ TARGET_FEEDS = [
     {"url": "https://meta.mk/feed/", "source": "Meta", "curate": True},
     {"url": "https://utro.mk/rss", "source": "Утро", "curate": True},
     {"url": "https://antropol.mk/feed/", "source": "Антропол", "curate": True},
+    {"url": "https://irl.mk/mk/feed/", "source": "ИРЛ", "curate": True},
+    {"url": "https://360stepeni.mk/category/storija/feed/", "source": "360 степени", "curate": True},
+    {"url": "https://licevlice.mk/feed/", "source": "Лице в лице", "curate": True},
+    {"url": "https://vistinomer.mk/feed/", "source": "Вистиномер", "curate": True},
+    {"url": "https://respublica.edu.mk/feed/", "source": "Рес Публика", "curate": True},
+    {"url": "https://mk.globalvoices.org/feed/", "source": "Global Voices", "curate": True},
+    {"url": "https://www.fakulteti.mk/rss/rss.ashx?cat=obrazovanie", "source": "Факултети", "curate": True},
     {"url": "https://pari.com.mk/feed/", "source": "Pari", "curate": True}, # Also good for general news
     {"url": "https://prizma.mk/feed/", "source": "Prizma", "curate": True},
     {"url": "https://rss.dw.com/rdf/rss-maz-all", "source": "Deutsche Welle", "curate": True},
-    {"url": "https://mk.voanews.com/api/zimyql-vomx-tpem-ti", "source": "Voice of America", "curate": True},
 
     # ==========================================
     # 6. LOCAL NEWS (City Specific)
     # ==========================================
     {"url": "https://bitolanews.mk/feed/", "source": "Битола Њуз", "curate": True},
+    {"url": "https://tera.mk/category/vesti/lokalni/feed/", "source": "Тера", "curate": True},
+    {"url": "https://radiokocani.mk/feed/", "source": "Радио Кочани", "curate": True},
+    {"url": "https://kumanovskimuabeti.mk/feed/", "source": "Кумановски муабети", "curate": True},
+    {"url": "https://markukule.mk/feed/", "source": "Маркукуле", "curate": True},
     # New Local Additions
     {"url": "http://skopjeinfo.mk/rss.xml", "source": "Skopje Info", "curate": True},
     {"url": "https://www.ohridnews.com/feed/", "source": "Ohrid News", "curate": True},
     {"url": "https://strugaonline.mk/feed/", "source": "Struga Online", "curate": True},
     {"url": "https://gostivarpress.mk/feed/", "source": "Gostivar Press", "curate": True},
-    {"url": "https://kumanovonews.mk/rss", "source": "Kumanovo News", "curate": True},
     {"url": "https://strumicadenes.mk/feed/", "source": "Strumica Denes", "curate": True},
 ]
 

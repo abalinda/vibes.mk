@@ -73,7 +73,7 @@ Settings → **Variables and secrets**:
 | `CLAUDE_MODEL` | `sonnet` | Model alias; `sonnet` → latest Sonnet. Use `haiku` to save quota, `opus` for max quality |
 | `CLAUDE_TIMEOUT_S` | `180` | Per-call CLI timeout |
 | `CLAUDE_MAX_CONSECUTIVE_FAILURES` | `3` | After this many consecutive CLI failures, stop curating for the run |
-| `MAX_AI_ARTICLES_PER_RUN` | `100` | Per-run budget; excess (lowest-priority) articles defer to a later run. Higher = more curated, more Max quota + longer runs |
+| `MAX_AI_ARTICLES_PER_RUN` | `500` | Per-run budget; excess (lowest-priority) articles defer to a later run. Higher = more curated, more Max quota + longer runs |
 | `CURATION_BATCH_SIZE` | `12` | Headlines sent to Claude per call (batched across feeds). Bigger = fewer calls + more token-efficient |
 | `ENTRIES_PER_FEED` | `4` | How many entries to pull per feed each run |
 | `MIN_CURATION_INTERVAL_MINUTES` | `10` | Min minutes between curation passes. **All feeds now curate**, so keep this below the 15-min run cadence or a cooldown blocks every save. Raise it to throttle Max quota |

@@ -84,7 +84,7 @@ Full schema and indexes: `web/migrations/`.
 
 1. Fetch each feed (requests) → parse (feedparser) → take up to `ENTRIES_PER_FEED` (default 4) entries.
 2. Deduplicate by link + fuzzy title (`SequenceMatcher`, threshold 0.9, seeded from recent DB titles).
-3. AI budget queue — at most `MAX_AI_ARTICLES_PER_RUN` (default 100) articles sent to the curator per run. There is **no pre-LLM keyword filter**: every queued article is judged by the model.
+3. AI budget queue — at most `MAX_AI_ARTICLES_PER_RUN` (default 500) articles sent to the curator per run. There is **no pre-LLM keyword filter**: every queued article is judged by the model.
 4. Curator classifies: **accept + `good_vibes=true`** (homepage tier) / **accept + `good_vibes=false`** (archive-only) / **reject** (dropped).
 5. Background persist thread (`persist_worker`) batch-inserts posts and rotates `featured_slots`.
 
@@ -104,7 +104,7 @@ The `good_vibes` column is auto-created by the scraper with `DEFAULT 1` so all l
 
 | Var | Default | Meaning |
 |---|---|---|
-| `MAX_AI_ARTICLES_PER_RUN` | `100` | Cap on articles sent to the curator per run |
+| `MAX_AI_ARTICLES_PER_RUN` | `500` | Cap on articles sent to the curator per run |
 | `ENTRIES_PER_FEED` | `4` | Entries pulled per feed each run |
 | `MIN_CURATION_INTERVAL_MINUTES` | `10` | Min minutes between curation passes |
 | `MIN_HERO_SCORE` | `60` | Min hero_score to occupy a homepage slot |
