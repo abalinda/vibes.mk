@@ -12,6 +12,27 @@ import { Footer } from "./_components/footer";
 
 const localization = {
   formButtonPrimary: 'Ајде!',
+  signIn: {
+    start: {
+      title: 'Најави се на Vibes',
+      subtitle: 'Еј, добредојде назад!',
+      actionText: 'Немаш профил?',
+      actionLink: 'Креирај профил',
+    },
+  },
+  signUp: {
+    start: {
+      title: 'Креирај профил',
+      subtitle: 'Пополни ги податоците за да почнеш.',
+      actionText: 'Веќе имаш профил?',
+      actionLink: 'Најави се',
+    },
+  },
+  dividerText: 'или',
+  socialButtonsBlockButton: 'Продолжи со {{provider|titleize}}',
+  formFieldLabel__emailAddress: 'Емаил адреса',
+  formFieldLabel__password: 'Лозинка',
+  backButton: 'Назад',
   lastUsed__seconds: 'пред {{seconds}} секунди',
   action__manageAccount: "Управувај со профилот",
   action__signOut: "Одјави се",
@@ -73,7 +94,13 @@ export const metadata: Metadata = {
   description: "Дневна доза на внимателно избрани македонски вести од најдобрите извори.",
   applicationName: "Vibes",
   manifest: "/manifest.json",
-  // themeColor removed from here
+  // Titles, descriptions and canonical URLs are set per page.
+  openGraph: {
+    siteName: "Vibes",
+    locale: "mk_MK",
+    type: "website",
+    images: ["/web-app-manifest-512x512.png"],
+  },
   appleWebApp: {
     capable: true,
     title: "Vibes",
@@ -98,7 +125,7 @@ export default function RootLayout({
     "@type": "Organization",
     "name": "Vibes.mk",
     "url": "https://vibes.mk",
-    "logo": "https://www.vibes.mk/_next/image?url=%2Flogo_homepage.png&w=96&q=75",
+    "logo": "https://vibes.mk/web-app-manifest-512x512.png",
     "sameAs": [
       "https://www.linkedin.com/company/vibes-mk/",
       "https://instagram.com/vibes.mkd"

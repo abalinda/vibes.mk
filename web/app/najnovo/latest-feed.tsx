@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { ShareButton } from "../_components/share-button";
 import { ArticleLink } from "../_components/article-link";
+import { StoryImage } from "../_components/story-image";
 import type { ArticleFeed } from "../_components/article-link";
 import { SaveButton } from "../_components/save-button";
 import { getSavedIds } from "@/app/actions/bookmarks";
@@ -32,26 +33,19 @@ const LatestCard = ({ post, index, now, feed, saved }: { post: any; index: numbe
   return (
     <div className="relative h-full">
       <ArticleLink post={post} className="group block h-full" feed={feed} position={index + 1}>
-      <article className="relative h-full overflow-hidden rounded-xl border border-line-soft bg-surface shadow-[6px_6px_0_var(--shadow)] transition-transform duration-200 hover:-translate-y-[3px] hover:shadow-[10px_10px_0_var(--shadow)]">
+      <article className="relative flex h-full flex-col overflow-hidden rounded-xl border border-line-soft bg-surface shadow-[6px_6px_0_var(--shadow)] transition-transform duration-200 hover:-translate-y-[3px] hover:shadow-[10px_10px_0_var(--shadow)]">
         <div className="relative aspect-[16/9] border-b border-line-soft bg-surface-2 overflow-hidden">
-          {imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+          <StoryImage
               src={imageUrl}
               alt={post.title || "Слика за веста"}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
+              fallback={<div className="h-full w-full flex items-center justify-center text-[10px] text-neutral-400 font-mono uppercase tracking-[0.3em]">Vibes.mk</div>}
             />
-          ) : (
-            <div className="h-full w-full flex items-center justify-center text-[10px] text-neutral-400 font-mono uppercase tracking-[0.3em]">
-              Vibes.mk
-            </div>
-          )}
 
           <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2">
             <span
+              suppressHydrationWarning
               className={`text-[10px] font-black uppercase tracking-widest rounded-full px-2 py-1 shadow-sm ${
                 finalTimeLabel === "Тазе"
                   ? "bg-accent text-black"
@@ -66,7 +60,7 @@ const LatestCard = ({ post, index, now, feed, saved }: { post: any; index: numbe
           </div>
         </div>
 
-        <div className="p-4 flex flex-col gap-3 h-full">
+        <div className="p-4 flex flex-1 flex-col gap-3">
           {/* <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-neutral-400">
             <span className="text-link font-bold">{post.source}</span>
             <span className="h-px w-6 bg-neutral-200" />
@@ -172,12 +166,13 @@ export const LatestFeed = ({ posts, feed = "latest" }: { posts: any[]; feed?: Ar
           }
         });
       },
-      { threshold: 0.4 }
+      { rootMargin: "600px 0px" }
     );
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, [canLoadMore, isMobile, posts.length]);
+    // visibleCount: observe again after each batch, because the row can stay in view.
+  }, [canLoadMore, isMobile, posts.length, visibleCount]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -194,7 +189,7 @@ export const LatestFeed = ({ posts, feed = "latest" }: { posts: any[]; feed?: Ar
         ))}
       </div>
 
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-t border-neutral-200 pt-4">
+      <div className="[overflow-anchor:none] flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-t border-neutral-200 pt-4">
         <div className="text-[11px] font-mono uppercase tracking-[0.26em] text-neutral-500">
           Прикажани {visiblePosts.length} / {posts.length}
         </div>

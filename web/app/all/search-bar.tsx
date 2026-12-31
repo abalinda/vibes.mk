@@ -12,7 +12,11 @@ export function SearchBar() {
   const [value, setValue] = useState(searchParams.get('q')?.toString() ?? '');
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
 
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
+    // While typing, the box is ahead of the URL: don't put an older term back.
+    if (document.activeElement === inputRef.current) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setValue(searchParams.get('q')?.toString() ?? '');
   }, [searchParams]);
@@ -65,6 +69,8 @@ export function SearchBar() {
     <form className="w-full max-w-md" onSubmit={handleSubmit}>
       <div className="relative">
         <input
+          ref={inputRef}
+          aria-label="Пребарувај во архивата"
           className="peer block w-full rounded-md border border-line-soft bg-surface text-ink py-[9px] pl-10 text-sm outline-2 placeholder:text-neutral-500 focus:border-line focus:outline-none focus:ring-2 focus:ring-accent/60"
           placeholder="Пребарувај..."
           onChange={(e) => handleChange(e.target.value)}

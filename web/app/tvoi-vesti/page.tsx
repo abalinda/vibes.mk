@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SignInButton } from "@clerk/nextjs";
 import { resolveUserId } from "@/lib/dev-user";
@@ -9,6 +10,12 @@ import { CategoryNav, NavBar } from "../_components/navigation";
 import { VibeProfile } from "../_components/vibe-profile";
 import { LatestFeed } from "../najnovo/latest-feed";
 import { VibeWizard } from "./vibe-wizard";
+
+export const metadata: Metadata = {
+  title: "Твои Вести | Vibes",
+  description: "Вести подредени според категориите што ги избираш и написите што ги читаш.",
+  alternates: { canonical: "/tvoi-vesti" },
+};
 
 // Per-user page: never cached/ISR (Global Constraints).
 export const dynamic = "force-dynamic";

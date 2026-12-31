@@ -39,3 +39,20 @@ export const getRelativePostTime = (
   if (primary !== "Неодамна") return primary;
   return formatRelativeTime(post?.published_at, nowValue);
 };
+
+const MONTHS = ["јан.", "фев.", "мар.", "апр.", "мај", "јун.", "јул.", "авг.", "септ.", "окт.", "ноем.", "дек."];
+const SKOPJE = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Skopje",
+  day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+/**
+ * "31 дек. 2026" or "31 дек. 2026, 11:06", in Skopje time. Neither Cloudflare Workers nor
+ * Chrome has Macedonian date data, so the "mk-MK" locale prints English there. "" if invalid.
+ */
+export const formatDateMk = (value?: string | number | Date | null, withTime = false): string => {
+  const date = new Date(value ?? "");
+  if (Number.isNaN(date.getTime())) return "";
+  const p = Object.fromEntries(SKOPJE.formatToParts(date).map((part) => [part.type, part.value]));
+  return `${Number(p.day)} ${MONTHS[Number(p.month) - 1]} ${p.year}${withTime ? `, ${p.hour}:${p.minute}` : ""}`;
+};

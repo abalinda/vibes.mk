@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ShareButton } from "../_components/share-button";
 import { ArticleLink } from "../_components/article-link";
 import { getTeaserText, TEASER_CLASS } from "@/lib/teaser";
+import { formatDateMk } from "@/lib/time";
 
 const CATEGORY_LABELS: Record<string, string> = {
   Tech: "Технологија",
@@ -15,12 +16,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   Blog: "Блог",
 };
 
-const formatDate = (value?: string | null) => {
-  if (!value) return "Неодамна додадено";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "Неодамна додадено";
-  return parsed.toLocaleDateString('mk-MK', { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "numeric", timeZone: "Europe/Skopje" });
-};
+const formatDate = (value?: string | null) => formatDateMk(value, true) || "Неодамна додадено";
 
 const StoryRow = ({ post, index }: { post: any; index: number }) => {
   const teaserText = getTeaserText(post);

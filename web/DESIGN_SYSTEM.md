@@ -382,7 +382,7 @@ The blog editor (`app/admin/blog/[id]/editor.tsx`) drops the site nav for a **fo
 - **Aspect ratios by context:** hero `aspect-video`, secondary hero `aspect-[4/3]`, feed card `aspect-[16/9]`, side-story thumb `aspect-[16/10]` (`w-32`). Always `object-cover`.
 - **Frame:** editorial images sit in a hard `border border-black` box; feed images use `border-neutral-200`.
 - **Always set** `loading` (eager for hero, lazy below the fold), `decoding="async"`, and **`referrerPolicy="no-referrer"`** (sources block hotlinking otherwise).
-- **Missing-image placeholder:** centered `Vibes.mk` / `VIBES` watermark in `font-mono uppercase tracking-[0.3em] text-neutral-400` on `bg-neutral-100`. Never show a broken image.
+- **Missing-image placeholder:** centered `Vibes.mk` / `VIBES` watermark in `font-mono uppercase tracking-[0.3em] text-neutral-400` on `bg-neutral-100`. Never show a broken image: use `<StoryImage src alt fallback>` (`app/_components/story-image.tsx`) for pictures from other sites. It shows the fallback when the image is missing or fails to load.
 - Hover: subtle zoom (`group-hover:scale-105`).
 
 ---
@@ -398,6 +398,7 @@ The blog editor (`app/admin/blog/[id]/editor.tsx`) drops the site nav for a **fo
 | Brand tagline | "Твои вести, секој ден" |
 | Fresh (<15 min) | **Тазе** |
 | Relative time | "пред {n} минути / часа / дена" |
+| Date | "31 дек. 2026" / "31 дек. 2026, 11:06" via `formatDateMk` (`lib/time.ts`), never `toLocaleDateString("mk-MK")` |
 | Read article (editorial) | "Прочитај повеќе →" |
 | Open article (feed) | "Отвори →" |
 | Load more | "Уште вести →" / "Вчитуваме уште вести…" |

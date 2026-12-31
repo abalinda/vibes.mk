@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { db } from "@/lib/db";
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CategoryNav, NavBar } from "./_components/navigation";
@@ -7,6 +8,7 @@ import { AdminBlogCTA } from "./_components/admin-blog-cta";
 import { WelcomeModal } from "./_components/welcome-modal";
 import { TvoiVestiPromoModal } from "./_components/tvoi-vesti-promo-modal";
 import { AdminHeroOverride } from "./_components/admin-hero-override";
+import { isCategory } from "@/lib/categories";
 import { getRelativePostTime } from "@/lib/time";
 import { getTeaserText, getStandfirstText, TEASER_CLASS, KICKER_CLASS, DECK_CLASS } from "@/lib/teaser";
 import { RayBurst } from "./_components/ray-burst";
@@ -34,6 +36,21 @@ const CATEGORY_LABELS = {
   Sports: "Спорт",
   Blog: "Блог",
 } as const;
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string }>;
+}): Promise<Metadata> {
+  const { category } = await searchParams;
+  if (!isCategory(category)) return { alternates: { canonical: "/" } };
+  const label = CATEGORY_LABELS[category];
+  return {
+    title: `${label} | Vibes`,
+    description: `${label}: внимателно избрани македонски вести од најдобрите извори.`,
+    alternates: { canonical: `/?category=${category}` },
+  };
+}
 
 const toPlain = (value: any) => JSON.parse(JSON.stringify(value));
 const isLockActive = (lockedUntil?: string | null) => Date.parse(lockedUntil ?? "") > Date.now();
@@ -200,7 +217,7 @@ const SecondaryHeroStory = ({ post, position }: { post: any; position: number })
               src={heroImage}
               alt={post.title || "Слика за истакнатата приказна"}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-              loading="eager"
+              loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
             />
@@ -449,7 +466,7 @@ export default async function Home({
           <div className="lg:col-span-6 px-0 lg:px-8 order-1 lg:order-2">
             {heroPost && <HeroStory post={heroPost} />}
             {secondaryHeroPosts.length > 0 && (
-              <div className="hidden lg:grid grid-cols-2 gap-6 mt-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-6">
                 {secondaryHeroPosts.map((post, index) => (
                   <SecondaryHeroStory key={post.id ?? `${post.title}-${index}`} post={post} position={index + 2} />
                 ))}

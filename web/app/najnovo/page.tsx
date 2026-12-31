@@ -1,8 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { CategoryNav, NavBar } from "../_components/navigation";
 import { LatestFeed } from "./latest-feed";
+
+export const metadata: Metadata = {
+  title: "Најново | Vibes",
+  description: "Најновите македонски вести на едно место, од технологија и бизнис до култура и спорт.",
+  alternates: { canonical: "/najnovo" },
+};
 
 // Rendered per request: a build has no access to the production database.
 export const dynamic = "force-dynamic";

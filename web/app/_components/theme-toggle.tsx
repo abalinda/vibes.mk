@@ -80,9 +80,6 @@ export function ThemeToggle({ variant = 'icon', className = '' }: ThemeTogglePro
             {mounted ? label : 'Тема'}
           </span>
         </span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted" suppressHydrationWarning>
-          {mounted ? (isDark ? 'Dark' : 'Light') : ''}
-        </span>
       </button>
     );
   }

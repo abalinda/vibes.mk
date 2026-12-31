@@ -34,6 +34,12 @@ const quickLinks = [
 export default function OfflinePage() {
   return (
     <main className="min-h-screen bg-paper text-ink pb-20 selection:bg-yellow-200">
+      {/* Inline: the page is served from the cache, usually without its JavaScript. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: "addEventListener('online',function(){if(location.pathname!=='/offline')location.reload()})",
+        }}
+      />
       <NavBar />
       <CategoryNav activeCategory="Offline" />
 

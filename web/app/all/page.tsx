@@ -1,10 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { CategoryNav, NavBar } from "../_components/navigation";
 import { DateFilter } from "./date-filter";
 import { SearchBar } from "./search-bar";
 import { StoriesList } from "./stories-list";
 import { searchPosts } from "../actions/search";
+
+export const metadata: Metadata = {
+  title: "Архива | Vibes",
+  description: "Пребарувај ги сите вести на Vibes по збор, категорија или датум.",
+  alternates: { canonical: "/all" },
+};
 
 export const revalidate = 60;
 
@@ -101,7 +108,7 @@ export default async function AllStoriesPage({
   return (
     <main className="min-h-screen bg-paper text-ink pb-20">
       <NavBar />
-      <CategoryNav activeCategory={categoryFilter ?? null} isAllPage />
+      <CategoryNav activeCategory={categoryFilter ?? "All"} isAllPage />
 
       <div className="max-w-[1300px] mx-auto px-5 md:px-10 pt-8">
         

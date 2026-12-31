@@ -34,7 +34,7 @@ export function SaveButton({
     setBusy(true);
     const next = !isSaved;
     setIsSaved(next); // optimistic
-    const result = await toggleBookmark(postId);
+    const result = await toggleBookmark(postId).catch(() => null);
     if (result === null) {
       setIsSaved(!next); // revert on failure
     } else {

@@ -14,8 +14,9 @@ export default function PostHogClerkSync() {
             name: user.fullName,
         })
 
-      } else {
-        // User is signed out - reset PostHog
+      } else if (posthog.get_property('$user_state') === 'identified') {
+        // Signed out after being identified. Resetting on every signed-out page load
+        // would count each load as a new person.
         posthog.reset()
       }
     }

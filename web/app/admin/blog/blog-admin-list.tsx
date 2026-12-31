@@ -1,5 +1,6 @@
 'use client'
 
+import { formatDateMk } from "@/lib/time";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,7 +10,7 @@ import { RayBurst } from "../../_components/ray-burst";
 type PostRow = { id: number; title: string; publishedAt: string | null; imageUrl: string };
 
 const fmt = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("mk-MK", { day: "numeric", month: "short", year: "numeric" }) : "";
+  formatDateMk(iso);
 
 const rowBtn =
   "inline-flex h-10 items-center rounded-full border border-line px-3 text-[10px] font-bold uppercase tracking-[0.2em] transition-colors";

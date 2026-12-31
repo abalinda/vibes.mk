@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { normalizeImageUrl } from "@/lib/images";
+import { formatDateMk } from "@/lib/time";
 import { sanitizeRichText, stripHtml, toParagraphHtml } from "@/lib/rich-text";
 import { CategoryNav, NavBar } from "../../_components/navigation";
 import { ShareButton } from "../../_components/share-button";
@@ -39,13 +40,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const meta: Metadata = {
       title,
       description,
+      alternates: { canonical: `/blog/${postId}` },
       openGraph: {
         title,
         description,
         url: `/blog/${postId}`,
-        siteName: "VIBES",
+        siteName: "Vibes",
+        locale: "mk_MK",
         type: "article",
-        images: image ? [{ url: image, width: 1200, height: 630, alt: title }] : undefined,
+        images: image ? [{ url: image, alt: title }] : ["/web-app-manifest-512x512.png"],
       },
       twitter: {
         card: image ? "summary_large_image" : "summary",
@@ -84,12 +87,8 @@ export default async function BlogPostPage({
     notFound();
   }
 
-  const publishedAt = new Date(post?.published_at ?? "");
-  const hasDate = !Number.isNaN(publishedAt.getTime());
-  const readableDate = hasDate
-    ? publishedAt.toLocaleDateString("mk-MK", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Skopje" })
-    : "";
-  const isoDate = hasDate ? publishedAt.toISOString() : undefined;
+  const readableDate = formatDateMk(post?.published_at);
+  const isoDate = readableDate ? new Date(post.published_at).toISOString() : undefined;
 
   const teaserText = post?.teaser ? String(post.teaser).toUpperCase() : "";
   const coverImageUrl = normalizeImageUrl(post?.image_url ? String(post.image_url) : "");
