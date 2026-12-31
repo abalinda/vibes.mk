@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { db } from "@/lib/db";
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CategoryNav, NavBar } from "./_components/navigation";
@@ -7,14 +8,12 @@ import { AdminBlogCTA } from "./_components/admin-blog-cta";
 import { WelcomeModal } from "./_components/welcome-modal";
 import { TvoiVestiPromoModal } from "./_components/tvoi-vesti-promo-modal";
 import { AdminHeroOverride } from "./_components/admin-hero-override";
+import { isCategory } from "@/lib/categories";
 import { getRelativePostTime } from "@/lib/time";
 import { getTeaserText, getStandfirstText, TEASER_CLASS, KICKER_CLASS, DECK_CLASS } from "@/lib/teaser";
 import { RayBurst } from "./_components/ray-burst";
 import { ArticleLink } from "./_components/article-link";
 import { AiDisclosure } from "./_components/ai-disclosure";
-
-// Revalidate every 60 seconds (ISR)
-export const revalidate = 60;
 
 // Maps URL parameter -> Database slot_id
 const CATEGORY_SLOT_MAP = {
@@ -35,7 +34,23 @@ const CATEGORY_LABELS = {
   Blog: "Блог",
 } as const;
 
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string }>;
+}): Promise<Metadata> {
+  const { category } = await searchParams;
+  if (!isCategory(category)) return { alternates: { canonical: "/" } };
+  const label = CATEGORY_LABELS[category];
+  return {
+    title: `${label} | Vibes`,
+    description: `${label}: внимателно избрани македонски вести од најдобрите извори.`,
+    alternates: { canonical: `/?category=${category}` },
+  };
+}
+
 const toPlain = (value: any) => JSON.parse(JSON.stringify(value));
+const isLockActive = (lockedUntil?: string | null) => Date.parse(lockedUntil ?? "") > Date.now();
 
 // -- HELPER COMPONENTS --
 
@@ -199,7 +214,7 @@ const SecondaryHeroStory = ({ post, position }: { post: any; position: number })
               src={heroImage}
               alt={post.title || "Слика за истакнатата приказна"}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-              loading="eager"
+              loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
             />
@@ -299,78 +314,80 @@ export default async function Home({
   let heroPost: any = null;
   let heroSlotMeta: Record<string, any> = {};
 
-  try {
-    // 2. Parallel Fetching: Get Posts + Get Hero ID
-    // We execute two queries in parallel for speed
-    const [postsResult, featuredResult] = await Promise.all([
-      (async () => {
-        const args = selectedCategory ? [selectedCategory] : [];
-        const catFilter = selectedCategory ? "category = ? AND " : "";
-        try {
-          // Homepage shows only the "good vibes" tier; so-so stories live in najnovo/archive.
-          return await db.execute({
-            sql: `SELECT * FROM posts WHERE ${catFilter}good_vibes = 1 ORDER BY scraped_at DESC LIMIT 20`,
+  // 2. Parallel Fetching: Get Posts + Get Hero ID
+  // We execute two queries in parallel for speed
+  const [postsResult, featuredResult] = await Promise.all([
+    (async () => {
+      const args = selectedCategory ? [selectedCategory] : [];
+      const catFilter = selectedCategory ? "category = ? AND " : "";
+      try {
+        // Homepage shows only the "good vibes" tier; so-so stories live in najnovo/archive.
+        return await db.execute({
+          sql: `SELECT * FROM posts WHERE ${catFilter}good_vibes = 1 ORDER BY scraped_at DESC LIMIT 20`,
+          args,
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (/no such column: good_vibes/i.test(message)) {
+          // Column not created yet (scraper hasn't run) — fall back to unfiltered.
+          return db.execute({
+            sql: selectedCategory
+              ? "SELECT * FROM posts WHERE category = ? ORDER BY scraped_at DESC LIMIT 20"
+              : "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 20",
             args,
           });
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : String(err);
-          if (/no such column: good_vibes/i.test(message)) {
-            // Column not created yet (scraper hasn't run) — fall back to unfiltered.
-            return db.execute({
-              sql: selectedCategory
-                ? "SELECT * FROM posts WHERE category = ? ORDER BY scraped_at DESC LIMIT 20"
-                : "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 20",
-              args,
-            });
-          }
-          throw err;
         }
-      })(),
-      (async () => {
-        try {
-          return await db.execute({
-            sql: "SELECT post_id, locked_until, admin_choice, updated_at FROM featured_slots WHERE slot_id = ?",
+        throw err;
+      }
+    })(),
+    (async () => {
+      try {
+        return await db.execute({
+          sql: "SELECT post_id, locked_until, admin_choice, updated_at FROM featured_slots WHERE slot_id = ?",
+          args: [heroSlotId],
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (/no such column: admin_choice/i.test(message)) {
+          return db.execute({
+            sql: "SELECT post_id, locked_until, updated_at FROM featured_slots WHERE slot_id = ?",
             args: [heroSlotId],
           });
-        } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : String(err);
-          if (/no such column: admin_choice/i.test(message)) {
-            return db.execute({
-              sql: "SELECT post_id, locked_until, updated_at FROM featured_slots WHERE slot_id = ?",
-              args: [heroSlotId],
-            });
-          }
-          throw err;
         }
-      })(),
-    ]);
+        throw err;
+      }
+    })(),
+  ]);
 
-    posts = postsResult.rows;
+  posts = postsResult.rows;
+  
+  // 3. Resolve Hero Post
+  heroSlotMeta = toPlain(featuredResult.rows[0] || {});
+  // The scraper never rotates the blog slot, so an admin pick there ends with its lock.
+  const isExpiredBlogPick = heroSlotId === "blog" && !isLockActive(heroSlotMeta?.locked_until);
+  const featuredId = isExpiredBlogPick ? null : heroSlotMeta?.post_id;
+
+  if (featuredId) {
+    // Check if the hero is already in our list of 20
+    const foundInList = posts.find((p) => p.id === featuredId);
     
-    // 3. Resolve Hero Post
-    heroSlotMeta = toPlain(featuredResult.rows[0] || {});
-    const featuredId = heroSlotMeta?.post_id;
-
-    if (featuredId) {
-      // Check if the hero is already in our list of 20
-      const foundInList = posts.find((p) => p.id === featuredId);
-      
-      if (foundInList) {
-        heroPost = foundInList;
-      } else {
-        // If not (it's an older story explicitly featured), fetch it specifically
-        const heroResult = await db.execute({
-          sql: "SELECT * FROM posts WHERE id = ?",
-          args: [featuredId],
-        });
-        if (heroResult.rows.length > 0) {
-          heroPost = heroResult.rows[0];
-        }
+    if (foundInList) {
+      heroPost = foundInList;
+    } else {
+      // If not (it's an older story explicitly featured), fetch it specifically
+      const heroResult = await db.execute({
+        sql: "SELECT * FROM posts WHERE id = ?",
+        args: [featuredId],
+      });
+      if (heroResult.rows.length > 0) {
+        heroPost = heroResult.rows[0];
       }
     }
-  } catch (err) {
-    console.error("🔥 Database Error:", err);
-    // Silent fail: posts will be empty, UI will show empty state
+  }
+
+  // Only an admin can put a story from another category on a category page.
+  if (selectedCategory && heroPost && heroPost.category !== selectedCategory && !heroSlotMeta.admin_choice) {
+    heroPost = null;
   }
 
   // Fallback: If no Featured Slot is set, just take the first post
@@ -446,7 +463,7 @@ export default async function Home({
           <div className="lg:col-span-6 px-0 lg:px-8 order-1 lg:order-2">
             {heroPost && <HeroStory post={heroPost} />}
             {secondaryHeroPosts.length > 0 && (
-              <div className="hidden lg:grid grid-cols-2 gap-6 mt-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-6">
                 {secondaryHeroPosts.map((post, index) => (
                   <SecondaryHeroStory key={post.id ?? `${post.title}-${index}`} post={post} position={index + 2} />
                 ))}

@@ -27,7 +27,7 @@ logs/
 *.db-wal
 *.db-info
 
-# Environment files (secrets should be in HF Space settings)
+# Environment files (on the box, docker-compose.yml reads .env)
 .env
 .env.local
 .env.production

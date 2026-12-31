@@ -22,6 +22,7 @@ type ShareButtonProps = {
   label?: string;
   /** Which edge the fallback menu aligns to. */
   align?: 'left' | 'right';
+  /** Replaces the default `relative`: must position the element, so the menu can anchor to it. */
   className?: string;
   /** Where the share happened, for analytics. */
   context?: string;
@@ -77,8 +78,9 @@ export function ShareButton({
         await navigator.share({ title, url: absoluteUrl });
         capture('native');
         return;
-      } catch {
-        // user cancelled or it failed — fall back to the menu
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return; // the user closed the share sheet
+        // sharing failed — fall back to the menu
       }
     }
     setOpen((v) => !v);
@@ -103,7 +105,7 @@ export function ShareButton({
       : 'inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink transition-all hover:bg-accent hover:text-black hover:shadow-[4px_4px_0_var(--shadow)]';
 
   return (
-    <div className={`relative ${className}`} ref={containerRef}>
+    <div className={className || 'relative'} ref={containerRef}>
       <button
         type="button"
         onClick={handleClick}

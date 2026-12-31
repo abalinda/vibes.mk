@@ -1,4 +1,4 @@
-const CACHE_NAME = "vibes-pwa-v2"; 
+const CACHE_NAME = "vibes-pwa-v3";
 const PRECACHE_URLS = [
   "/manifest.json",
   "/apple-touch-icon.png",
@@ -21,12 +21,20 @@ self.addEventListener("install", (event) => {
           }
         })
       );
+      // The offline page needs the styles and fonts of the deploy it came from.
+      try {
+        const html = await (await cache.match("/offline")).text();
+        const assets = new Set(html.match(/\/_next\/static\/[^"'\\\s)]+\.(?:css|woff2)/g) || []);
+        await Promise.all([...assets].map((url) => cache.add(url).catch(() => {})));
+      } catch (error) {
+        console.error("SW: Failed to cache offline styles", error);
+      }
     })
   );
   self.skipWaiting();
 });
 
-// 2. ACTHVATE: Clean up old caches
+// 2. ACTIVATE: Clean up old caches
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -38,16 +46,31 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// 3. FETCH: Network First for pages, Cache First for assets
+// 3. FETCH: Network First for pages
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   const url = new URL(event.request.url);
 
-  // Strategy A: Cache First (For assets in PRECACHE_URLS like logo, manifest, etc.)
-  if (url.origin === self.location.origin && PRECACHE_URLS.includes(url.pathname)) {
+  // Strategy A: answer from the cache and refresh it in the background (logo, manifest, icons)
+  if (
+    url.origin === self.location.origin &&
+    PRECACHE_URLS.includes(url.pathname) &&
+    event.request.mode !== "navigate"
+  ) {
+    const refresh = fetch(event.request).then(async (response) => {
+      if (response.ok) await (await caches.open(CACHE_NAME)).put(url.pathname, response.clone());
+      return response;
+    });
+    event.waitUntil(refresh.catch(() => {}));
+    event.respondWith(caches.match(url.pathname).then((cached) => cached || refresh));
+    return;
+  }
+
+  // Styles and fonts: the network as usual, the saved copy when offline
+  if (url.origin === self.location.origin && /^\/_next\/static\/.*\.(css|woff2)$/.test(url.pathname)) {
     event.respondWith(
-      caches.match(event.request).then((cached) => cached || fetch(event.request))
+      fetch(event.request).catch(async () => (await caches.match(url.pathname)) || Response.error())
     );
     return;
   }

@@ -15,3 +15,17 @@ export const isAdminEmail = (email: string | null | undefined) => {
 };
 
 export const adminEmails = ADMIN_EMAILS;
+
+/** Admin without login, only while running `next dev` on this machine. */
+export const isLocalDevHost = (host: string | null) =>
+  process.env.NODE_ENV === "development" && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host ?? "");
+
+type EmailUser = {
+  primaryEmailAddress?: { emailAddress: string; verification?: { status?: string | null } | null } | null;
+} | null;
+
+/** The user's primary email, only if Clerk has verified it. */
+export const verifiedEmail = (user: EmailUser) => {
+  const primary = user?.primaryEmailAddress;
+  return primary?.verification?.status === "verified" ? primary.emailAddress : null;
+};

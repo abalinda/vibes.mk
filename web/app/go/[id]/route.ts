@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { resolveUserId } from "@/lib/dev-user";
 import { db } from "@/lib/db";
 import { recordClick } from "@/lib/personalization-db";
@@ -23,24 +23,24 @@ export async function GET(
     const post = result.rows[0];
     const targetUrl = (post?.link as string | null) ?? null;
 
-    if (!targetUrl) {
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
       return NextResponse.redirect(new URL("/", request.url));
     }
 
-    await db.execute({
-      sql: "UPDATE posts SET clicks = COALESCE(clicks, 0) + 1 WHERE id = ?",
-      args: [postId],
-    });
-
-    // Personalization learning: never allowed to block or break the redirect.
-    try {
-      const userId = await resolveUserId();
-      if (userId) {
-        await recordClick(userId, postId, String(post?.category ?? ""));
+    // Counting and personalization never block or break the redirect.
+    const userId = await resolveUserId().catch(() => null);
+    after(async () => {
+      const results = await Promise.allSettled([
+        db.execute({
+          sql: "UPDATE posts SET clicks = COALESCE(clicks, 0) + 1 WHERE id = ?",
+          args: [postId],
+        }),
+        userId ? recordClick(userId, postId, String(post?.category ?? "")) : null,
+      ]);
+      for (const result of results) {
+        if (result.status === "rejected") console.error("Click tracking on /go failed:", result.reason);
       }
-    } catch (error) {
-      console.error("recordClick on /go failed:", error);
-    }
+    });
 
     return NextResponse.redirect(targetUrl, 307);
   } catch (error) {

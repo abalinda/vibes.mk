@@ -4,15 +4,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { normalizeImageUrl } from "@/lib/images";
+import { formatDateMk } from "@/lib/time";
 import { sanitizeRichText, stripHtml, toParagraphHtml } from "@/lib/rich-text";
 import { CategoryNav, NavBar } from "../../_components/navigation";
 import { ShareButton } from "../../_components/share-button";
 import { ReadingProgress } from "../../_components/reading-progress";
 import { RecordRead } from "./record-read";
 import { AdminEditButton } from "./admin-edit-button";
-
-// Revalidate every 2 minutes
-export const revalidate = 120;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -39,13 +37,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const meta: Metadata = {
       title,
       description,
+      alternates: { canonical: `/blog/${postId}` },
       openGraph: {
         title,
         description,
         url: `/blog/${postId}`,
-        siteName: "VIBES",
+        siteName: "Vibes",
+        locale: "mk_MK",
         type: "article",
-        images: image ? [{ url: image, width: 1200, height: 630, alt: title }] : undefined,
+        images: image ? [{ url: image, alt: title }] : ["/web-app-manifest-512x512.png"],
       },
       twitter: {
         card: image ? "summary_large_image" : "summary",
@@ -73,29 +73,19 @@ export default async function BlogPostPage({
     notFound();
   }
 
-  let post: any = null;
-  try {
-    const result = await db.execute({
-      sql: "SELECT * FROM posts WHERE id = ? AND category = 'Blog'",
-      args: [postId]
-    });
-
-    if (result.rows.length > 0) {
-      post = result.rows[0];
-    }
-  } catch (err: any) {
-    console.error("Unexpected error loading blog post", err?.message || err);
-    post = null;
-  }
+  // A database error must not become a 404: search engines drop those pages.
+  const result = await db.execute({
+    sql: "SELECT * FROM posts WHERE id = ? AND category = 'Blog'",
+    args: [postId]
+  });
+  const post = result.rows[0] as any;
 
   if (!post) {
     notFound();
   }
 
-  const readableDate = post?.published_at
-    ? new Date(post.published_at).toLocaleDateString("mk-MK", { day: "numeric", month: "long", year: "numeric" })
-    : "";
-  const isoDate = post?.published_at ? new Date(post.published_at).toISOString() : undefined;
+  const readableDate = formatDateMk(post?.published_at);
+  const isoDate = readableDate ? new Date(post.published_at).toISOString() : undefined;
 
   const teaserText = post?.teaser ? String(post.teaser).toUpperCase() : "";
   const coverImageUrl = normalizeImageUrl(post?.image_url ? String(post.image_url) : "");

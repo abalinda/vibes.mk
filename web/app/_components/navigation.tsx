@@ -15,6 +15,8 @@ import {
 import { useUser } from '@clerk/nextjs';
 import { isAdminEmail } from "@/lib/admins";
 import { searchPosts, type SearchResult } from "@/app/actions/search";
+import { CATEGORY_LABELS, isCategory } from "@/lib/categories";
+import { formatDateMk } from "@/lib/time";
 import { buildHighlightRegex } from "@/lib/transliterate";
 import { ThemeToggle } from "./theme-toggle";
 import { captureArticleClick } from "./article-link";
@@ -22,12 +24,7 @@ import posthog from "posthog-js";
 
 const MIN_NAV_QUERY_LENGTH = 2;
 
-const formatSearchDate = (value?: string | null) => {
-  if (!value) return "Ново";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "Ново";
-  return parsed.toLocaleDateString("mk-MK", { day: "2-digit", month: "short" });
-};
+const formatSearchDate = (value?: string | null) => formatDateMk(value) || "Ново";
 
 /**
  * Wrap the runs of `title` that matched the (transliteration-aware) query in a
@@ -200,7 +197,9 @@ const NavSearch = ({
     captureArticleClick(result, "search");
     setIsOpenDropdown(false);
     onNavigate?.();
-    router.push(href);
+    // /go redirects to another site. router.push would fetch it first and count the click twice.
+    if (result.category === "Blog") router.push(href);
+    else window.location.assign(href);
   };
 
   const showEmptyState =
@@ -218,7 +217,7 @@ const NavSearch = ({
             onExpand?.();
           }}
           aria-label="Отвори пребарување"
-          className={`absolute inset-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-black shadow-[4px_4px_0_var(--shadow)] transition-all duration-250 ease-[cubic-bezier(0.33,1,0.68,1)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow)] ${
+          className={`absolute inset-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-[4px_4px_0_var(--shadow)] transition-all duration-250 ease-[cubic-bezier(0.33,1,0.68,1)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow)] ${
             isExpanded ? "pointer-events-none opacity-0 scale-95" : "opacity-100 scale-100"
           }`}
         >
@@ -257,7 +256,7 @@ const NavSearch = ({
                 <button
                   type="button"
                   onClick={() => onCollapse?.()}
-                  className="flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-black shadow-[3px_3px_0_var(--shadow)] transition-all hover:-translate-y-0.5 hover:bg-black hover:text-accent"
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-[3px_3px_0_var(--shadow)] transition-all hover:-translate-y-0.5 hover:bg-black hover:text-accent"
                   aria-label="Затвори пребарување"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.5}>
@@ -290,7 +289,7 @@ const NavSearch = ({
                     </span>
                     <span className="text-neutral-300">•</span>
                     <span className="truncate max-w-[120px]">
-                      {item.category || "Вести"}
+                      {isCategory(item.category) ? CATEGORY_LABELS[item.category] : "Вести"}
                     </span>
                   </div>
                   <p className="mt-1 font-serif text-sm font-semibold leading-snug text-ink line-clamp-2">
@@ -329,11 +328,7 @@ export const NavBar = () => {
   const [isMobile, setIsMobile] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const { user, isLoaded } = useUser();
-  const currentDate = new Date().toLocaleDateString("mk-MK", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  const currentDate = formatDateMk(new Date());
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -413,7 +408,7 @@ export const NavBar = () => {
                 alt="Мени"
                 width={40}
                 height={40}
-                className={`absolute inset-0 h-full w-full object-contain transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-0 group-hover:-translate-y-2 ${
+                className={`absolute inset-0 h-full w-full object-contain dark:invert transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-0 group-hover:-translate-y-2 ${
                   isOpen ? "scale-95 rotate-3" : ""
                 }`}
                 priority
@@ -438,7 +433,7 @@ export const NavBar = () => {
   className="font-serif text-3xl md:text-5xl font-black tracking-tighter absolute left-1/2 transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
   style={{ transform: `translateX(-50%) translateX(${titleShift}px)` }}
 >
-  <a href="https://www.vibes.mk/">VIBES.</a>
+  <Link href="/">VIBES.</Link>
 </h1>
 
           <div className="flex-1 flex justify-end min-w-0 sm:min-w-[180px]">
@@ -457,6 +452,7 @@ export const NavBar = () => {
       </nav>
 
       <div
+        inert={!isOpen}
         className={`fixed inset-0 z-[60] transition ${isOpen ? "pointer-events-auto" : "pointer-events-none"}`}
       >
         <div
@@ -469,7 +465,7 @@ export const NavBar = () => {
             isOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
-          <div className="flex flex-col h-full p-6 gap-6">
+          <div className="flex flex-col h-full p-6 gap-6 overflow-y-auto">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <IconButton href="https://www.instagram.com/vibes.mkd" label="Instagram">
@@ -487,7 +483,7 @@ export const NavBar = () => {
                     onClick={() => setIsOpen(false)}
                     className="ml-1 inline-flex items-center gap-2 rounded-full border border-line bg-accent px-3 py-1 text-[10px] font-bold uppercase tracking-[0.25em] text-black shadow-[4px_4px_0_var(--shadow)] transition-colors hover:bg-black hover:text-white"
                   >
-                    Admin page
+                    Админ
                   </Link>
                 )}
               </div>
@@ -507,7 +503,7 @@ export const NavBar = () => {
               </div>
             </div>
 
-            <div className="flex-1 flex flex-col gap-3 overflow-y-auto pr-2">
+            <div className="flex-1 shrink-0 basis-auto flex flex-col gap-3 pr-2">
               {menuLinks.map((item) => (
                 <Link
                   key={item.href}
@@ -666,7 +662,7 @@ export const CategoryNav = ({ activeCategory, isAllPage = false }: CategoryNavPr
                   `;
               const activeClasses = isActive
                 ? "text-ink border-b-2 border-line pb-1"
-                : "text-neutral-500";
+                : isLatest ? "" : "text-neutral-500";
               const latestAccent = isLatest
                 ? "pl-3 pr-3 py-1 rounded-full border border-line bg-accent text-black shadow-[3px_3px_0_var(--shadow)] md:motion-safe:animate-pulse"
                 : "";
@@ -714,7 +710,7 @@ const IconButton = ({ href, label, children }: { href: string; label: string; ch
     href={href}
     target="_blank"
     rel="noreferrer"
-    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface text-ink transition-all hover:bg-accent hover:text-black hover:shadow-[4px_4px_0_var(--shadow)]"
+    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition-all hover:bg-accent hover:text-black hover:shadow-[4px_4px_0_var(--shadow)]"
   >
     <span className="sr-only">{label}</span>
     {children}

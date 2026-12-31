@@ -1,8 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { CategoryNav, NavBar } from "../_components/navigation";
 import { LatestFeed } from "./latest-feed";
+
+export const metadata: Metadata = {
+  title: "Најново | Vibes",
+  description: "Најновите македонски вести на едно место, од технологија и бизнис до култура и спорт.",
+  alternates: { canonical: "/najnovo" },
+};
 
 // Rendered per request: a build has no access to the production database.
 export const dynamic = "force-dynamic";
@@ -30,17 +37,11 @@ const NavFallback = () => (
 );
 
 export default async function LatestStoriesPage() {
-  let posts: any[] = [];
-
-  try {
-    const result = await db.execute({
-      sql: "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 150",
-      args: [],
-    });
-    posts = JSON.parse(JSON.stringify(result.rows));
-  } catch (err) {
-    console.error("Failed to fetch latest posts:", err);
-  }
+  const result = await db.execute({
+    sql: "SELECT * FROM posts ORDER BY scraped_at DESC LIMIT 150",
+    args: [],
+  });
+  const posts: any[] = JSON.parse(JSON.stringify(result.rows));
 
   return (
     <main className="min-h-screen bg-paper text-ink pb-20">

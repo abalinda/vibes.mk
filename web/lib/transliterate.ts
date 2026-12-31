@@ -15,6 +15,7 @@ const latToMkMap: Record<string, string> = {
   'l': 'л', 'm': 'м', 'n': 'н', 'o': 'о', 'p': 'п',
   'r': 'р', 's': 'с', 't': 'т', 'u': 'у', 'f': 'ф',
   'h': 'х', 'c': 'ц',
+  'dzh': 'џ', 'č': 'ч', 'š': 'ш', 'ž': 'ж', 'ć': 'ќ', 'đ': 'ѓ',
   'zh': 'ж', 'gj': 'ѓ', 'dz': 'ѕ', 'lj': 'љ', 'nj': 'њ', 'kj': 'ќ', 'ch': 'ч', 'dj': 'џ', 'sh': 'ш'
 };
 
@@ -46,6 +47,14 @@ export function buildSearchVariants(input: string): string[] {
   return Array.from(variants);
 }
 
+/** Split a query into words, without the punctuation around them. */
+export function searchWords(input: string): string[] {
+  return input
+    .split(/\s+/)
+    .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter(Boolean);
+}
+
 /** Escape a string so it is safe to embed literally inside a RegExp. */
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -60,7 +69,7 @@ function escapeRegExp(value: string): string {
  * Returns null when there is nothing meaningful (≥2 chars) to highlight.
  */
 export function buildHighlightRegex(input: string): RegExp | null {
-  const terms = Array.from(new Set(buildSearchVariants(input).map(v => v.toLowerCase())))
+  const terms = Array.from(new Set([input.trim(), ...searchWords(input)].flatMap(buildSearchVariants).map(v => v.toLowerCase())))
     .filter(v => v.length >= 2)
     .sort((a, b) => b.length - a.length)
     .map(escapeRegExp);

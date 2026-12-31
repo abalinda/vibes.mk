@@ -1,24 +1,40 @@
 export const stripHtml = (value: string) =>
   value.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
 
-// Remove obviously dangerous markup while preserving author formatting (bold, lists, paragraphs).
+// Allow-list: the output is rebuilt from these tags and attributes only. Everything else is dropped or escaped.
+const ALLOWED_TAGS = new Set([
+  "p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "sub", "sup",
+  "a", "ul", "ol", "li", "blockquote", "code", "pre", "hr", "br", "img", "figure", "figcaption",
+  "table", "thead", "tbody", "tr", "th", "td",
+]);
+const ALLOWED_ATTRS: Record<string, Record<string, RegExp>> = {
+  a: { href: /^(https?:\/\/|mailto:|\/(?!\/)|#)/i },
+  img: { src: /^(https?:\/\/|\/(?!\/))/i, alt: /^/ },
+};
+const DROP_WITH_CONTENT = /<(script|style|iframe|object|embed|svg|math|noscript|template|textarea|title|xmp)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
+const TAG = /<(\/?)([a-z][a-z0-9]*)((?:"[^"]*"|'[^']*'|[^'"<>])*)>|</gi;
+const ATTR = /([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+const escapeAttr = (v: string) => v.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 export const sanitizeRichText = (value: string) => {
   if (!value) return "";
-
-  const withoutDangerousTags = value
-    .replace(/<\s*script[^>]*>[\s\S]*?<\s*\/\s*script\s*>/gi, "")
-    .replace(/<\s*style[^>]*>[\s\S]*?<\s*\/\s*style\s*>/gi, "")
-    .replace(/<\s*iframe[^>]*>[\s\S]*?<\s*\/\s*iframe\s*>/gi, "")
-    .replace(/<\s*object[^>]*>[\s\S]*?<\s*\/\s*object\s*>/gi, "")
-    .replace(/<\s*embed[^>]*>[\s\S]*?<\s*\/\s*embed\s*>/gi, "");
-
-  const withoutHandlers = withoutDangerousTags.replace(/\s+on\w+="[^"]*"/gi, "");
-  const withoutJavascriptUrls = withoutHandlers.replace(
-    /\s+(href|src)\s*=\s*"(javascript:[^"]*)"/gi,
-    ""
-  ).replace(/\s+(href|src)\s*=\s*'(javascript:[^']*)'/gi, "");
-
-  return withoutJavascriptUrls.trim();
+  return value
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .replace(DROP_WITH_CONTENT, "")
+    .replace(TAG, (_m, close: string, rawTag: string | undefined, rawAttrs: string) => {
+      if (!rawTag) return "&lt;";
+      const tag = rawTag.toLowerCase();
+      if (!ALLOWED_TAGS.has(tag)) return "";
+      if (close) return `</${tag}>`;
+      let attrs = "";
+      for (const [, name, dq, sq, bare] of (rawAttrs || "").matchAll(ATTR)) {
+        const rule = ALLOWED_ATTRS[tag]?.[name.toLowerCase()];
+        const v = (dq ?? sq ?? bare ?? "").trim();
+        if (rule?.test(v)) attrs += ` ${name.toLowerCase()}="${escapeAttr(v)}"`;
+      }
+      return `<${tag}${attrs}>`;
+    })
+    .trim();
 };
 
 export const toParagraphHtml = (text: string) => {

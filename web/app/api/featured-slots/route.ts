@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { isAdminEmail } from "@/lib/admins";
+import { isAdminEmail, isLocalDevHost, verifiedEmail } from "@/lib/admins";
 
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
+const SLOT_IDS = ["main", "tech", "culture", "lifestyle", "business", "sports", "blog"];
 
 const BASE_SLOT_SELECT = `
   SELECT
@@ -55,20 +56,11 @@ const mapSlotRow = (row: Record<string, unknown>) => {
   };
 };
 
-const isLocalRequest = async() => {
-  const headerList = await headers();
-  const host = headerList.get("host") || "";
-  return host.startsWith("localhost") || host.startsWith("127.0.0.1");
-};
-
 const requireAdmin = async () => {
-  if (await isLocalRequest()) return { allowed: true, isLocal: true };
+  if (isLocalDevHost((await headers()).get("host"))) return { allowed: true, isLocal: true };
 
   const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ||
-    user?.emailAddresses?.[0]?.emailAddress ||
-    null;
+  const email = verifiedEmail(user);
 
   if (!email || !isAdminEmail(email)) {
     return { allowed: false, isLocal: false };
@@ -145,17 +137,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Недостигаат slotId или postId." }, { status: 400 });
   }
 
+  if (!SLOT_IDS.includes(slotId)) {
+    return NextResponse.json({ error: "Slot not found." }, { status: 404 });
+  }
+
   try {
     await ensureAdminChoiceColumn();
+
+    // The scraper seeds every slot except "blog".
+    await db.execute({
+      sql: "INSERT OR IGNORE INTO featured_slots (slot_id, label) VALUES (?, ?)",
+      args: [slotId, slotId === "blog" ? "Blog" : slotId],
+    });
 
     const slotResult = await db.execute({
       sql: "SELECT locked_until FROM featured_slots WHERE slot_id = ? LIMIT 1",
       args: [slotId],
     });
-
-    if (slotResult.rows.length === 0) {
-      return NextResponse.json({ error: "Slot not found." }, { status: 404 });
-    }
 
     const lockedUntilRaw = slotResult.rows[0].locked_until as string | null;
     const lockedDate = lockedUntilRaw ? new Date(lockedUntilRaw) : null;

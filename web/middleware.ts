@@ -1,4 +1,5 @@
-// export const runtime = "experimental-edge"; deleting as it's implied by OpenNext
+// Keep the name middleware.ts, whatever the Next.js warning says: OpenNext has not been
+// tested here with proxy.ts, and older versions failed to build it.
 
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 

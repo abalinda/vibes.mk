@@ -4,24 +4,22 @@ FROM python:3.11-slim
 # Set the working directory inside the container
 WORKDIR /app
 
-# Install system dependencies (needed for some Python packages)
-RUN apt-get update && apt-get install -y \
-    git \
-    build-essential \
+# Needed to install Node.js below
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
     gnupg \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js 20 + the Claude Code CLI — the curation engine shells out to `claude`.
+# Install Node.js 22 + the Claude Code CLI — the curation engine shells out to `claude`.
 # Installed as root so the `claude` binary lands on the shared PATH for all users.
 RUN mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
         | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
         > /etc/apt/sources.list.d/nodesource.list \
     && apt-get update && apt-get install -y nodejs \
-    && npm install -g @anthropic-ai/claude-code \
+    && npm install -g @anthropic-ai/claude-code@2.1.358 \
     && rm -rf /var/lib/apt/lists/*
 
 # Create a non-root user (Hugging Face security requirement)
@@ -30,11 +28,11 @@ USER user
 ENV HOME=/home/user \
     PATH=/home/user/.local/bin:$PATH
 
-# Set Python to run in unbuffered mode (critical for HuggingFace logs)
+# Set Python to run in unbuffered mode (logs appear immediately)
 ENV PYTHONUNBUFFERED=1
 
 # Keep the Claude CLI quiet and non-interactive in a daemon (no auto-update at runtime).
-# CLAUDE_CODE_OAUTH_TOKEN is injected at runtime via a HuggingFace Space secret — never baked in.
+# CLAUDE_CODE_OAUTH_TOKEN is injected at runtime from .env (docker-compose.yml) — never baked in.
 ENV DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
@@ -46,7 +44,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Copy the rest of the application code
 COPY --chown=user . .
 
-# Expose port 7860 (HuggingFace default)
+# Expose port 7860 (health page)
 EXPOSE 7860
 
 # Health check to ensure the service is running

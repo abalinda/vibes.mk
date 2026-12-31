@@ -29,7 +29,7 @@ export function VibeWizard({
     if (picked.length === 0 || saving) return;
     setSaving(true);
     setError(null);
-    const result = await savePreferences(picked);
+    const result = await savePreferences(picked).catch(() => ({ ok: false }));
     if (result.ok) {
       posthog.capture("vibe_prefs_saved", { picked, is_repick: isRepick });
       router.push("/tvoi-vesti");

@@ -1,18 +1,21 @@
-import sys
+import calendar
+import ipaddress
 import os
-import feedparser
 import random
+import socket
+import time
+import feedparser
+import requests
 from difflib import SequenceMatcher
 from datetime import datetime, timedelta, timezone
-from time import mktime
 from queue import Queue, Empty
 from threading import Thread, Event
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 from dotenv import load_dotenv
 from bs4 import BeautifulSoup
 from curator_claude import analyze_news_batch, ModelExhaustedError
 from db import get_db_client
-import cloudscraper
+from requests.adapters import HTTPAdapter
 
 # Load environment variables
 load_dotenv()
@@ -21,6 +24,11 @@ load_dotenv()
 HERO_ROTATION_MINUTES = 60
 HERO_LOCK_MINUTES = 60
 HERO_FALLBACK_LOOKBACK_HOURS = 24
+# Older stories are saved like any other, but never picked automatically for a hero slot.
+HERO_MAX_AGE_DAYS = 3
+# How long a rejected link is remembered, so Claude does not judge it again on every run.
+REJECTED_MEMORY_DAYS = 60
+USER_AGENT = "Mozilla/5.0 (compatible; RSSReader/1.0)"
 # AI curation throughput — env-tunable so the Space can be dialed up without a redeploy
 # (Claude Max has plenty of headroom). Higher = more articles curated per run, but more
 # Claude calls = more Max quota used + longer wall-clock per run.
@@ -50,6 +58,7 @@ FEATURE_SLOTS = {
 
 persist_queue = Queue()
 persist_stop_event = Event()
+persist_failed = Event()
 direct_seen_links: set[str] = set()
 direct_seen_titles_normalized: list[str] = []
 
@@ -60,23 +69,57 @@ class AIBudget:
 
 # ---- Helpers (aligned with scraper_2) ----
 
+class PublicOnlyAdapter(HTTPAdapter):
+    """Feeds choose the links we open, so refuse hosts inside our own network.
+    Redirects pass through here too."""
+
+    def send(self, request, **kwargs):
+        host = urlsplit(request.url).hostname or ""
+        addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
+        if not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addresses):
+            raise requests.exceptions.InvalidURL(f"{host} is not a public address")
+        return super().send(request, **kwargs)
+
+
+def make_session():
+    session = requests.Session()
+    session.headers["User-Agent"] = USER_AGENT
+    session.mount("http://", PublicOnlyAdapter())
+    session.mount("https://", PublicOnlyAdapter())
+    return session
+
+
+def fetch(session, url, timeout=20, limit=5_000_000):
+    """GET with a limit on the whole download. requests' own timeout only covers each read,
+    so a site sending a byte at a time could hold the scraper forever."""
+    end = time.monotonic() + timeout
+    with session.get(url, timeout=(10, timeout), stream=True) as resp:
+        body = bytearray()
+        while chunk := resp.raw.read1(65536, decode_content=True):
+            body += chunk
+            if time.monotonic() > end or len(body) > limit:
+                raise TimeoutError(f"{url}: too slow or too big")
+        resp._content, resp._content_consumed = bytes(body), True
+        return resp
+
+
+def is_web_url(url) -> bool:
+    return isinstance(url, str) and url.lower().startswith(("http://", "https://"))
+
+
 def parse_date(entry):
-    if hasattr(entry, "published_parsed") and entry.published_parsed:
-        dt = datetime.fromtimestamp(mktime(entry.published_parsed))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.isoformat()
-    return datetime.now(timezone.utc).isoformat()
+    """Publication time in UTC. Some feeds (Deutsche Welle) only send "updated"."""
+    now = datetime.now(timezone.utc)
+    parsed = entry.get("published_parsed") or entry.get("updated_parsed")
+    published = datetime.fromtimestamp(calendar.timegm(parsed), timezone.utc) if parsed else now
+    return min(published, now).isoformat()
 
 
 def normalize_image_url(url: str | None, base_link: str | None) -> str | None:
     if not url:
         return None
-    if url.lower().startswith("http"):
-        return url
-    if not base_link:
-        return url
-    return urljoin(base_link, url)
+    absolute = urljoin(base_link or "", url.strip())
+    return absolute if is_web_url(absolute) else None
 
 
 def extract_inline_image(entry, base_link: str | None) -> str | None:
@@ -84,7 +127,10 @@ def extract_inline_image(entry, base_link: str | None) -> str | None:
 
     media_content = entry.get("media_content") or []
     for media in media_content:
-        if isinstance(media, dict) and media.get("url"):
+        if not isinstance(media, dict) or not media.get("url"):
+            continue
+        # Some feeds list videos here as well.
+        if media.get("medium", "image") == "image" and media.get("type", "image/").startswith("image/"):
             candidates.append(media["url"])
 
     enclosures = entry.get("enclosures") or []
@@ -109,7 +155,7 @@ def scrape_image_from_page(article_url: str, scraper) -> str | None:
     if not article_url:
         return None
     try:
-        resp = scraper.get(article_url, timeout=10)
+        resp = fetch(scraper, article_url, timeout=10)
         if resp.status_code != 200:
             return None
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -259,15 +305,44 @@ def dedup_articles_by_link(articles):
     return deduped
 
 
+def ensure_seen_links_table(client):
+    """Same as web/migrations/0002_seen_links.sql."""
+    client.batch([
+        ("CREATE TABLE IF NOT EXISTS seen_links (link TEXT PRIMARY KEY, seen_at TEXT NOT NULL) WITHOUT ROWID", ()),
+        ("CREATE INDEX IF NOT EXISTS idx_seen_links_seen_at ON seen_links (seen_at)", ()),
+    ])
+
+
+def remember_rejected(links):
+    """Store links Claude rejected, so later runs skip them."""
+    if not links:
+        return
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(days=REJECTED_MEMORY_DAYS)).isoformat()
+    try:
+        client = get_db_client()
+        client.batch(
+            [("INSERT OR IGNORE INTO seen_links (link, seen_at) VALUES (?, ?)", [link, now.isoformat()]) for link in links]
+            + [("DELETE FROM seen_links WHERE seen_at < ?", [cutoff])]
+        )
+        client.close()
+    except Exception as e:
+        print(f"⚠️ Could not remember {len(links)} rejected links: {e}")
+
+
 def filter_existing_links(articles):
-    """Drop articles whose links already exist in posts."""
+    """Drop articles that are already in posts, or that Claude already rejected."""
     links = [a.get("link") for a in articles if a.get("link")]
     if not links:
         return []
     placeholders = ",".join(["?"] * len(links))
     try:
         client = get_db_client()
-        rs = client.execute(f"SELECT link FROM posts WHERE link IN ({placeholders})", links)
+        rs = client.execute(
+            f"SELECT link FROM posts WHERE link IN ({placeholders}) "
+            f"UNION SELECT link FROM seen_links WHERE link IN ({placeholders})",
+            links + links,
+        )
         client.close()
         existing = {row[0] for row in rs.rows}
     except Exception as e:
@@ -285,79 +360,9 @@ def filter_existing_links(articles):
             continue
         filtered.append(art)
     if skipped:
-        print(f"ℹ️ Dropping {skipped} items already in DB.")
+        print(f"ℹ️ Dropping {skipped} items already saved or rejected.")
     return filtered
 
-
-def backfill_images_for_recent_posts(limit: int = 200):
-    """After scraping, try to add images to recent posts; delete if none can be found."""
-    print(f"🖼️ Backfilling images for up to {limit} recent posts missing images...")
-    updated = 0
-    deleted = 0
-    checked = 0
-
-    try:
-        client = get_db_client()
-    except Exception as e:
-        print(f"⚠️ Unable to open DB for image backfill: {e}")
-        return
-
-    scraper = cloudscraper.create_scraper()
-
-    try:
-        rs = client.execute(
-            """
-            SELECT link, title FROM posts
-            WHERE image_url IS NULL OR image_url = ''
-            ORDER BY published_at DESC
-            LIMIT ?
-            """,
-            [limit],
-        )
-        rows = rs.rows or []
-    except Exception as e:
-        print(f"⚠️ Unable to fetch posts missing images: {e}")
-        client.close()
-        scraper.close()
-        return
-
-    for row in rows:
-        if not row or not row[0]:
-            continue
-        link = row[0]
-        title = row[1] if len(row) > 1 else "Untitled"
-        checked += 1
-        try:
-            img = scrape_image_from_page(link, scraper)
-        except Exception as e:
-            print(f"⚠️ Error scraping image for {link}: {e}")
-            img = None
-
-        if img:
-            try:
-                client.execute(
-                    """
-                    UPDATE posts
-                    SET image_url = ?, updated_at = CURRENT_TIMESTAMP
-                    WHERE link = ?
-                    """,
-                    [img, link],
-                )
-                updated += 1
-                print(f"✅ Added image for '{title}' -> {img}")
-            except Exception as e:
-                print(f"⚠️ Failed to update image for {link}: {e}")
-        else:
-            try:
-                client.execute("DELETE FROM posts WHERE link = ?", [link])
-                deleted += 1
-                print(f"🗑️ Deleted post without image: '{title}' ({link})")
-            except Exception as e:
-                print(f"⚠️ Failed to delete post without image ({link}): {e}")
-
-    client.close()
-    scraper.close()
-    print(f"🖼️ Image backfill complete. Checked {checked}, updated {updated}, deleted {deleted}.")
 
 # --- FEEDS CONFIGURATION ---
 TARGET_FEEDS = [
@@ -365,13 +370,13 @@ TARGET_FEEDS = [
     # 1. TECH & SCIENCE
     # ==========================================
     {"url": "https://mk.voanews.com/api/z-myil-vomx-tperbtm", "source": "Voice of America", "category": "Tech"},
-    {"url": "https://bulevar.mk/category/tech/feed", "source": "Bulevar", "category": "Tech"},
+    {"url": "https://bulevar.mk/category/tehnologija/feed/", "source": "Bulevar", "category": "Tech"},
     {"url": "https://it.mk/feed/", "source": "IT.mk", "category": "Tech"},
     {"url": "https://smartportal.mk/feed/", "source": "Smart Portal", "category": "Tech"},
     {"url": "https://emiter.com.mk/emiter-rss-feed.xml", "source": "Emiter", "category": "Tech"},
     {"url": "https://konekt.mk/category/смартфони/feed", "source": "Конект", "category": "Tech"},
     {"url": "https://konekt.mk/category/софтвер-веб/feed", "source": "Конект", "category": "Tech"},
-    {"url": "https://provereno.mk/category/технологии/feed/", "source": "Проверено", "category": "Tech"},
+    {"url": "https://provereno.mk/category/tehnologii/feed/", "source": "Проверено", "category": "Tech"},
     {"url": "https://konekt.mk/category/футуризам/feed", "source": "Конект", "category": "Tech"},
     {"url": "https://konekt.mk/category/паметни-уреди/feed", "source": "Конект", "category": "Tech"},
     {"url": "https://konekt.mk/category/рецензии/feed", "source": "Конект", "category": "Tech"},
@@ -386,30 +391,30 @@ TARGET_FEEDS = [
     # ==========================================
     # 2. CULTURE & LIFESTYLE
     # ==========================================
-    {"url": "https://sdk.mk/index.php/category/kultura/", "source": "SDK", "category": "Culture"},
+    {"url": "https://sdk.mk/index.php/category/kultura/feed/", "source": "SDK", "category": "Culture"},
     {"url": "https://www.porta3.mk/feed/", "source": "Porta3", "category": "Culture"},
     {"url": "https://gradska.mk/category/kultura/feed/", "source": "Градска", "category": "Culture"},
     {"url": "https://emagazin.mk/category/ubava-prikaznja/feed/", "source": "еМагазин", "category": "Culture"},
     {"url": "https://emagazin.mk/category/bash-ni-e-kef/feed/", "source": "еМагазин", "category": "Culture"},
     {"url": "https://umno.mk/feed/", "source": "Умно", "category": "Culture"},
-    {"url": "https://okno.mk/rss", "source": "Окно", "category": "Culture"},
+    {"url": "https://okno.mk/feed", "source": "Окно", "category": "Culture"},
     {"url": "https://tera.mk/category/slobodno-vreme/showbiz/feed/", "source": "Тера", "category": "Culture"},
     {"url": "https://tera.mk/category/slobodno-vreme/zanimlivosti/feed/", "source": "Тера", "category": "Culture"},
     {"url": "https://antropol.mk/nastani/feed/", "source": "Антропол", "category": "Culture"},
 
 
     {"url": "https://radiomof.mk/feed/", "source": "Радио МОФ", "category": "Culture"},
-    {"url": "https://provereno.mk/category/граѓански/feed/", "source": "Проверено", "category": "Culture"},
+    {"url": "https://provereno.mk/category/gragjanski/feed/", "source": "Проверено", "category": "Culture"},
     {"url": "https://www.kafepauza.mk/feed/", "source": "Кафе Пауза", "category": "Lifestyle"},
     {"url": "https://off.net.mk/feed", "source": "Off.net", "category": "Lifestyle"},
     {"url": "https://pedijatar.mk/feed/", "source": "Педијатар", "category": "Lifestyle"},
-    {"url": "https://fashionel.mk/feed/", "source": "Fashionel", "category": "Lifestyle"},
+    {"url": "https://fashionel.mk/rss", "source": "Fashionel", "category": "Lifestyle"},
     {"url": "https://mk.voanews.com/api/ztmyvl-vomx-tpek-tt", "source": "Voice of America", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/zdravje/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/gastro/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/fitnes/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/kosa-lice-telo/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
-    {"url": "https://provereno.mk/category/гастронаутика/feed/", "source": "Проверено", "category": "Lifestyle"},
+    {"url": "https://provereno.mk/category/gastronautika/feed/", "source": "Проверено", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/homestyle/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
     {"url": "https://www.ubavinaizdravje.mk/rubriki/semejstvo/feed/", "source": "Убавина и Здравје", "category": "Lifestyle"},
     {"url": "https://setaliste.mk/category/category/култура/feed/", "source": "Шеталиште", "category": "Culture"},
@@ -444,7 +449,7 @@ TARGET_FEEDS = [
     {"url": "https://pari.com.mk/feed/", "source": "Pari", "category": "Business"},
     {"url": "https://bankarstvo.mk/feed/", "source": "Bankarstvo", "category": "Business"},
     {"url": "https://biznisinfo.mk/feed/", "source": "Biznis Info", "category": "Business"},
-    {"url": "https://bi.mk/feed/", "source": "Biznis Vesti", "category": "Business"},
+    {"url": "https://biznisvesti.mk/feed/", "source": "Biznis Vesti", "category": "Business"},
 
     # ==========================================
     # 5. GENERAL NEWS (Independent/Curated)
@@ -475,7 +480,7 @@ TARGET_FEEDS = [
     # New Local Additions
     {"url": "http://skopjeinfo.mk/rss.xml", "source": "Skopje Info", "curate": True},
     {"url": "https://www.ohridnews.com/feed/", "source": "Ohrid News", "curate": True},
-    {"url": "https://strugaonline.com/feed/", "source": "Struga Online", "curate": True},
+    {"url": "https://strugaonline.mk/feed/", "source": "Struga Online", "curate": True},
     {"url": "https://gostivarpress.mk/feed/", "source": "Gostivar Press", "curate": True},
     {"url": "https://kumanovonews.mk/rss", "source": "Kumanovo News", "curate": True},
     {"url": "https://strumicadenes.mk/feed/", "source": "Strumica Denes", "curate": True},
@@ -635,6 +640,10 @@ def select_ai_hero_assignments(hero_candidates, slots_to_update, used_links):
     return assignments
 
 
+def hero_age_cutoff() -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=HERO_MAX_AGE_DAYS)).isoformat()
+
+
 def load_recent_posts_for_random(client):
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=HERO_FALLBACK_LOOKBACK_HOURS)).isoformat()
     try:
@@ -645,10 +654,11 @@ def load_recent_posts_for_random(client):
             WHERE image_url IS NOT NULL AND image_url != ''
               AND good_vibes = 1
               AND scraped_at >= ?
+              AND published_at >= ?
             ORDER BY scraped_at DESC
             LIMIT 200
             """,
-            [cutoff],
+            [cutoff, hero_age_cutoff()],
         )
         posts = [
             {"id": row[0], "link": row[1], "category": row[2], "image_url": row[3]}
@@ -683,7 +693,8 @@ def select_random_assignments(client, slots_to_update, used_links):
         if slot == "main":
             candidate = pop_for_category("Tech") or pop_for_category("Culture") or pop_for_category(None)
         else:
-            candidate = pop_for_category(target_category) or pop_for_category(None)
+            # No story in this category: keep the current hero rather than show another category.
+            candidate = pop_for_category(target_category)
 
         if candidate:
             assignments[slot] = candidate
@@ -764,7 +775,10 @@ def rotate_featured_slots(curated_articles, ai_available=True):
             print("ℹ️ Hero slots are locked or recently updated; no rotation needed.")
             return
 
-        hero_candidates = [a for a in curated_articles if a.get("hero_candidate")]
+        hero_candidates = [
+            a for a in curated_articles
+            if a.get("hero_candidate") and (a.get("published_at") or "") >= hero_age_cutoff()
+        ]
         used_links: set[str] = set()
         assignments = {}
 
@@ -801,7 +815,8 @@ def persist_worker():
         print(f"💾 Persistence worker started at {datetime.now(timezone.utc).isoformat()}.")
     except Exception as e:
         print(f"🔥 CRITICAL: Persistence worker failed to connect to DB: {e}")
-        print(f"🔥 DB writes will FAIL. Check DB_API_URL and DB_API_TOKEN.")
+        print("🔥 DB writes will FAIL. Check DB_API_URL and DB_API_TOKEN.")
+        persist_failed.set()
         return
     
     while not persist_stop_event.is_set() or not persist_queue.empty():
@@ -858,6 +873,7 @@ def persist_worker():
                 saved_at = datetime.now(timezone.utc).isoformat()
                 print(f"✅ [{saved_at}] Saved '{item.get('title', 'Untitled')}' from {item.get('source', 'Unknown')} to DB.")
         except Exception as e:
+            persist_failed.set()
             print(f"🔥 DB Write Error for batch of {len(batch_items)} items: {e}")
             print(f"🔥 First item in failed batch: {batch_items[0].get('title', 'Unknown') if batch_items else 'Empty batch'}")
         finally:
@@ -867,17 +883,19 @@ def persist_worker():
     writer_client.close()
     print(f"💾 Persistence worker stopped at {datetime.now(timezone.utc).isoformat()}.")
 
-def process_feeds():
+def process_feeds() -> bool:
+    """One full pass. Returns False when it could not do its job: database or Claude
+    unavailable, no feed readable, or stories that could not be saved."""
     global last_curation_at
 
     # Without the database nothing can be deduplicated or saved, so don't spend Claude on it.
     try:
         _ping_client = get_db_client()
-        _ping_client.execute("SELECT id FROM posts LIMIT 1")
+        ensure_seen_links_table(_ping_client)
         _ping_client.close()
     except Exception as e:
         print(f"🛑 Database unavailable, skipping this run: {e}")
-        return
+        return False
 
     # 1. Setup
     direct_seen_links.clear()
@@ -908,14 +926,18 @@ def process_feeds():
     # 2. Start Worker
     global persist_stop_event
     persist_stop_event = Event()
-    worker = Thread(target=persist_worker)
+    persist_failed.clear()
+    worker = Thread(target=persist_worker, daemon=True)
     worker.start()
 
     ai_budget = AIBudget(MAX_AI_ARTICLES_PER_RUN)
 
     # One shared HTTP session for the whole run: a per-feed session leaks its
     # keep-alive sockets (CLOSE_WAIT pile-up → EMFILE after a few hours).
-    scraper = cloudscraper.create_scraper()
+    scraper = make_session()
+    feeds_read = 0
+    batches_done = 0
+    crashed = False
 
     try:
         print(f"\n🔄 Processing {len(TARGET_FEEDS)} RSS feeds...")
@@ -942,7 +964,7 @@ def process_feeds():
                     print("   AI budget exhausted for this run; skipping remaining curated feeds.")
                     continue
 
-                resp = scraper.get(config["url"], timeout=20)
+                resp = fetch(scraper, config["url"])
                 if resp.status_code != 200:
                     print(f"   ❌ Status {resp.status_code}")
                     continue
@@ -952,7 +974,8 @@ def process_feeds():
                     print("   ❌ No entries.")
                     continue
 
-                entries = feed.entries[:ENTRIES_PER_FEED]  # Grab top N items per feed
+                feeds_read += 1
+                entries = [e for e in feed.entries if is_web_url(e.get("link"))][:ENTRIES_PER_FEED]
 
                 keywords = [k.lower() for k in config.get("keywords", [])]
                 if keywords:
@@ -970,7 +993,7 @@ def process_feeds():
                             "link": entry.get("link", ""),
                             "source": source_name,
                             "published_at": parse_date(entry),
-                            "image_url": resolve_image_url(entry, scraper),
+                            "_entry": entry,
                             "summary_text": summary_text,
                         }
                     )
@@ -991,6 +1014,8 @@ def process_feeds():
                     if normalized_title:
                         direct_seen_titles_normalized.append(normalized_title)
                     direct_seen_links.add(link)
+                    # Only now: finding an image may mean downloading the article page.
+                    art["image_url"] = resolve_image_url(art.pop("_entry"), scraper)
                     fresh_articles.append(art)
 
                 if skipped_similar_titles:
@@ -1074,7 +1099,7 @@ def process_feeds():
                     break
                 batch = pending_curation[start:start + CURATION_BATCH_SIZE]
                 try:
-                    curated = analyze_news_batch(batch)
+                    curated, rejected_links = analyze_news_batch(batch)
                 except ModelExhaustedError:
                     print("🛑 AI quota exhausted; stopping batched curation.")
                     quota_ok = False
@@ -1082,8 +1107,9 @@ def process_feeds():
                 except Exception as e:  # noqa: BLE001
                     print(f"⚠️ Curation batch failed: {e}")
                     continue
-                if do_curation and last_curation_at == datetime.min.replace(tzinfo=timezone.utc):
-                    last_curation_at = datetime.now(timezone.utc)
+                batches_done += 1
+                last_curation_at = datetime.now(timezone.utc)
+                remember_rejected(rejected_links)
                 for item in curated:
                     fc = force_map.get(item.get("link"))
                     if fc:
@@ -1093,24 +1119,35 @@ def process_feeds():
                     print(f"   ✅ AI approved & queued: {item.get('title', 'Untitled')}")
 
     except Exception as e:
+        crashed = True
         print(f"🔥 Critical Scraper Error: {e}")
 
     finally:
         scraper.close()
         # Wait for worker to finish saving everything
         print("⏳ Waiting for DB writer to finish...")
-        persist_queue.join()
-        persist_stop_event.set()
-        worker.join()
+        persist_stop_event.set()  # the worker empties the queue before it stops
+        worker.join(timeout=300)
         try:
             ai_available_for_heroes = bool(curated_articles)
             rotate_featured_slots(curated_articles, ai_available_for_heroes)
         except Exception as e:
             print(f"⚠️ Hero rotation encountered an error: {e}")
-        # try:
-        #     backfill_images_for_recent_posts()
-        # except Exception as e:
-        #     print(f"⚠️ Image backfill encountered an error: {e}")
+
+    problems = [
+        name
+        for name, bad in (
+            ("crashed", crashed),
+            ("no feed could be read", do_curation and feeds_read == 0),
+            ("Claude judged nothing", bool(pending_curation) and batches_done == 0),
+            ("stories not saved", persist_failed.is_set() or worker.is_alive()),
+        )
+        if bad
+    ]
+    if problems:
+        print(f"🔥 Run finished with problems: {', '.join(problems)}")
+    return not problems
+
 
 if __name__ == "__main__":
     process_feeds()

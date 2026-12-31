@@ -55,7 +55,7 @@ export default async function ProfilePage() {
         <Suspense fallback={<NavFallback />}>
           <NavBar />
         </Suspense>
-        <CategoryNav activeCategory={null} />
+        <CategoryNav activeCategory="none" />
         <div className="max-w-xl mx-auto px-5 pt-16 text-center border-2 border-dashed border-line-soft rounded-xl bg-surface-2 py-16 mt-8">
           <h1 className="font-serif text-3xl font-black text-ink mb-3">Профил</h1>
           <p className="text-sm text-neutral-600 mb-6">Најави се за да го видиш твојот профил.</p>
@@ -83,7 +83,7 @@ export default async function ProfilePage() {
       <Suspense fallback={<NavFallback />}>
         <NavBar />
       </Suspense>
-      <CategoryNav activeCategory={null} />
+      <CategoryNav activeCategory="none" />
 
       <div className="max-w-3xl mx-auto px-5 md:px-8 pt-8 flex flex-col gap-10">
         <header className="pb-6 border-b border-line">

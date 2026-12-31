@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { currentUser } from "@clerk/nextjs/server";
 import { NavBar, CategoryNav } from "../_components/navigation";
-import { isAdminEmail } from "@/lib/admins";
+import { isAdminEmail, isLocalDevHost, verifiedEmail } from "@/lib/admins";
 import { AdminHeroManager } from "./admin-hero-manager";
 
 export const metadata = {
@@ -13,15 +13,11 @@ export const metadata = {
 
 export default async function AdminPage() {
   const headerList = await headers();
-  const host = headerList.get("host") || "";
-  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const isLocal = isLocalDevHost(headerList.get("host"));
 
   if (!isLocal) {
     const user = await currentUser();
-    const email =
-      user?.primaryEmailAddress?.emailAddress ||
-      user?.emailAddresses?.[0]?.emailAddress ||
-      null;
+    const email = verifiedEmail(user);
 
     if (!email || !isAdminEmail(email)) {
       redirect("/");
