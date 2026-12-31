@@ -13,13 +13,14 @@ const WEIGHTS = {
 const MIN_SEARCH_LENGTH = 2;
 
 // D1 rejects LIKE patterns longer than 50 bytes (about 24 Cyrillic letters), so longer
-// terms use instr(). LIKE stays the default because it ignores case for Latin letters.
+// terms use instr(). lower() only affects Latin letters in SQLite, which gives instr()
+// the same matching as LIKE: Latin ignores case, Cyrillic does not.
 const MAX_LIKE_BYTES = 50;
 const matcher = (variant: string) => {
   const pattern = `%${variant}%`;
   return new TextEncoder().encode(pattern).length <= MAX_LIKE_BYTES
     ? { clause: (column: string) => `${column} LIKE ?`, arg: pattern }
-    : { clause: (column: string) => `instr(${column}, ?) > 0`, arg: variant };
+    : { clause: (column: string) => `instr(lower(${column}), lower(?)) > 0`, arg: variant };
 };
 
 export type SearchResult = {
