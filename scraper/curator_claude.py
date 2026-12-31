@@ -48,6 +48,22 @@ CLAUDE_TIMEOUT_S = int(os.getenv("CLAUDE_TIMEOUT_S", "180"))
 # raise ModelExhaustedError so the pipeline stops hammering Claude for the rest of the run.
 MAX_CONSECUTIVE_FAILURES = int(os.getenv("CLAUDE_MAX_CONSECUTIVE_FAILURES", "3"))
 
+# The prompt contains text from outside feeds, so the CLI gets no tools, no MCP servers and
+# no settings, and its environment holds only what it needs: never the database token.
+CLAUDE_FLAGS = [
+    "--print", "--output-format", "json",
+    "--tools", "", "--disallowedTools", "mcp__*", "--strict-mcp-config",
+    "--setting-sources", "", "--disable-slash-commands",
+    "--permission-mode", "dontAsk", "--no-session-persistence",
+]
+CLAUDE_ENV_KEYS = (
+    "PATH", "HOME", "LANG", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
+    "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+)
+
+# "Blog" is missing on purpose: blog posts are rendered as HTML and only admins write them.
+CATEGORIES = {"Tech", "Culture", "Lifestyle", "Business", "Sports"}
+
 _consecutive_failures = 0
 
 if not os.getenv("CLAUDE_CODE_OAUTH_TOKEN") and not os.getenv("ANTHROPIC_API_KEY"):
@@ -69,22 +85,11 @@ def _article_summary_for_log(article: Dict[str, Any]) -> Dict[str, Any]:
 
 def _generate_with_claude(prompt: str, timeout_s: int = CLAUDE_TIMEOUT_S) -> str:
     """Run one one-shot Claude Code CLI call and return the model's text (.result)."""
-    # Prompt is passed as the trailing positional arg. subprocess (no shell) handles
-    # quoting/Cyrillic/newlines safely; a single argv element is fine well past our size.
-    cmd = [
-        CLAUDE_BIN,
-        "--print",
-        "--output-format",
-        "json",
-        "--model",
-        CLAUDE_MODEL,
-        "--permission-mode",
-        "bypassPermissions",
-        prompt,
-    ]
-
+    # The prompt goes through stdin: after `--tools ""` an argument would be read as a tool name.
     proc = subprocess.run(
-        cmd,
+        [CLAUDE_BIN, *CLAUDE_FLAGS, "--model", CLAUDE_MODEL],
+        input=prompt,
+        env={k: os.environ[k] for k in CLAUDE_ENV_KEYS if k in os.environ},
         capture_output=True,
         text=True,
         timeout=timeout_s,
@@ -222,7 +227,7 @@ def analyze_news_batch(
         payload.append(
             {
                 "id": len(queued_articles),
-                "title": article.get("title", ""),
+                "title": (article.get("title") or "")[:300],
                 "source": article.get("source", ""),
                 "snippet": snippet,
             }
@@ -300,7 +305,7 @@ def analyze_news_batch(
 
     for item in results:
         idx = item.get("id")
-        if idx is None or not isinstance(idx, int) or idx >= len(queued_articles):
+        if not isinstance(idx, int) or not 0 <= idx < len(queued_articles):
             continue
 
         original = queued_articles[idx]
@@ -350,7 +355,7 @@ def analyze_news_batch(
                 "image_url": original.get("image_url"),
                 "summary": summary,
                 "teaser": teaser,
-                "category": item.get("category") or "Lifestyle",
+                "category": item.get("category") if item.get("category") in CATEGORIES else "Lifestyle",
                 "tone": item.get("tone", ""),
                 # good_vibes is the homepage tier; only good_vibes stories compete for heroes.
                 "good_vibes": good_vibes,

@@ -21,7 +21,7 @@ POLL_INTERVAL_S = int(os.getenv("BLOG_REVIEW_POLL_S", "30"))
 REVIEW_TIMEOUT_S = int(os.getenv("BLOG_REVIEW_TIMEOUT_S", "300"))
 # A 'running' row older than this was orphaned by a crash/restart -> mark failed.
 STALE_RUNNING_MINUTES = 15
-# Prompt goes to the CLI as one argv element; Linux caps a single arg at 128 KiB.
+# Keeps a review within the timeout.
 MAX_CONTENT_BYTES = 90_000
 
 
