@@ -87,32 +87,27 @@ export async function getSavedPosts(): Promise<SavedPost[]> {
   const userId = await resolveUserId();
   if (!userId) return [];
 
-  try {
-    await ensurePersonalizationTables();
-    const result = await db.execute({
-      sql: `SELECT p.id, p.title, p.category, p.source, p.image_url, p.teaser,
-                   p.published_at, p.scraped_at, p.link, s.saved_at
-            FROM user_saved_posts s
-            JOIN posts p ON p.id = s.post_id
-            WHERE s.user_id = ?
-            ORDER BY s.saved_at DESC
-            LIMIT 100`,
-      args: [userId],
-    });
-    return result.rows.map((row) => ({
-      id: Number(row.id),
-      title: String(row.title ?? ""),
-      category: (row.category as string | null) ?? null,
-      source: (row.source as string | null) ?? null,
-      image_url: (row.image_url as string | null) ?? null,
-      teaser: (row.teaser as string | null) ?? null,
-      published_at: (row.published_at as string | null) ?? null,
-      scraped_at: (row.scraped_at as string | null) ?? null,
-      saved_at: String(row.saved_at ?? ""),
-      link: (row.link as string | null) ?? null,
-    }));
-  } catch (error) {
-    console.error("getSavedPosts failed:", error);
-    return [];
-  }
+  await ensurePersonalizationTables();
+  const result = await db.execute({
+    sql: `SELECT p.id, p.title, p.category, p.source, p.image_url, p.teaser,
+                 p.published_at, p.scraped_at, p.link, s.saved_at
+          FROM user_saved_posts s
+          JOIN posts p ON p.id = s.post_id
+          WHERE s.user_id = ?
+          ORDER BY s.saved_at DESC
+          LIMIT 100`,
+    args: [userId],
+  });
+  return result.rows.map((row) => ({
+    id: Number(row.id),
+    title: String(row.title ?? ""),
+    category: (row.category as string | null) ?? null,
+    source: (row.source as string | null) ?? null,
+    image_url: (row.image_url as string | null) ?? null,
+    teaser: (row.teaser as string | null) ?? null,
+    published_at: (row.published_at as string | null) ?? null,
+    scraped_at: (row.scraped_at as string | null) ?? null,
+    saved_at: String(row.saved_at ?? ""),
+    link: (row.link as string | null) ?? null,
+  }));
 }

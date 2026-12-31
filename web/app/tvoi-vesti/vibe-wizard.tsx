@@ -42,15 +42,15 @@ export function VibeWizard({
 
   return (
     <section className="max-w-2xl mx-auto border border-line bg-surface rounded-xl shadow-[8px_8px_0_var(--shadow)] p-6 md:p-10">
-      <h1 className="font-serif text-3xl md:text-4xl font-black text-ink mb-2">
-        Избери ги твоите вибрации
-      </h1>
-      <p className="text-sm text-neutral-600 mb-1">
-        Одбери барем една категорија — остатокот го учиме од тебе.
+      <h2 className="font-serif text-3xl md:text-4xl font-black text-ink mb-2">
+        Избери теми
+      </h2>
+      <p className="text-sm text-muted mb-1">
+        Избери барем една тема.
       </p>
       {isRepick && (
-        <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-muted mb-4">
-          Зачувувањето ги ресетира научените вибрации.
+        <p className="text-sm leading-relaxed text-muted mb-4">
+          Со новиот избор ќе се поништи влијанието на досегашното читање врз редоследот на вестите.
         </p>
       )}
 
@@ -88,7 +88,7 @@ export function VibeWizard({
         disabled={picked.length === 0 || saving}
         className="w-full flex items-center justify-between border border-line bg-ink text-paper px-5 py-4 text-[12px] font-black uppercase tracking-[0.3em] transition-all enabled:hover:bg-accent enabled:hover:text-black enabled:hover:shadow-[6px_6px_0_var(--shadow)] disabled:opacity-40 disabled:cursor-not-allowed"
       >
-        <span>{saving ? "Зачувуваме..." : "Зачувај"}</span>
+        <span>{saving ? "Зачувуваме…" : "Зачувај"}</span>
         <span aria-hidden>→</span>
       </button>
     </section>

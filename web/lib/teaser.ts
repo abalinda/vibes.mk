@@ -1,9 +1,6 @@
-// Shared teaser helpers. Previously this logic was copy-pasted inline in
-// app/page.tsx, app/najnovo/latest-feed.tsx and app/all/stories-list.tsx with a
-// drifting type recipe. Keep it here so the teaser reads and looks the same
-// everywhere. See DESIGN_SYSTEM.md §4.
+// Compact feed teasers and the homepage summary. See DESIGN_SYSTEM.md §4.
 
-type TeaserSource = { teaser?: string | null; summary?: string | null };
+type TeaserSource = { title?: string | null; teaser?: string | null; summary?: string | null };
 
 const stripHtml = (value: string) => value.replace(/<[^>]*>/g, "");
 
@@ -19,18 +16,29 @@ export function getTeaserText(post: TeaserSource | null | undefined): string {
   return summaryFallback ? summaryFallback.toUpperCase() : "";
 }
 
-/**
- * Editorial standfirst (deck) text for the PRIMARY tier (the hero) — the curated
- * lead line in its natural case, NOT force-uppercased. Presented in the serif
- * `DECK_CLASS`, it reads as a magazine standfirst and visually separates the
- * primary story from the mono-teaser cards (see DESIGN_SYSTEM.md §4 — density
- * tiers). Falls back to a trimmed plain-text summary.
- */
+// Teasers are often an uppercase or truncated copy of the headline.
+// Prefer the summary and omit the deck when there is no additional context.
 export function getStandfirstText(post: TeaserSource | null | undefined): string {
-  const rawTeaser = post?.teaser?.trim();
-  if (rawTeaser) return rawTeaser;
-
-  return post?.summary ? stripHtml(post.summary).substring(0, 180).trim() : "";
+  const normalize = (s: string) => s.toLocaleLowerCase("mk").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const title = normalize(post?.title ?? "");
+  for (const value of [post?.summary, post?.teaser]) {
+    if (!value) continue;
+    // RSS summaries can end with a WordPress attribution and a second headline.
+    const text = stripHtml(value)
+      .replace(/\s+/g, " ")
+      .replace(/\s*The post\s+.*?\s+appeared first on\b.*$/iu, "")
+      .replace(/([.…!?])\s*The post\s+.*$/u, "$1")
+      .replace(/\.{3,}$/, "…")
+      .trim();
+    const normalized = normalize(text);
+    if (!normalized || title.startsWith(normalized) || (title && normalized.startsWith(title))) continue;
+    if (text === text.toLocaleUpperCase("mk")) continue;
+    if (text.length <= 250) return text;
+    const excerpt = text.slice(0, 250);
+    const sentence = excerpt.match(/^.{60,}[.!?](?=\s)/u);
+    return sentence?.[0] ?? excerpt.replace(/\s+\S*$/, "").replace(/[,;:.…]+$/, "") + "…";
+  }
+  return "";
 }
 
 /**
@@ -42,17 +50,11 @@ export function getStandfirstText(post: TeaserSource | null | undefined): string
  */
 export const TEASER_CLASS = "font-mono uppercase tracking-[0.12em] leading-relaxed text-muted";
 
-/**
- * The "label voice" — mono UPPERCASE, the single recipe for ALL chrome labels
- * (eyebrows/kickers, source badges, section ticks, signpost labels). Tracking
- * is intentionally NOT baked in: short labels can take wider tracking
- * (0.2–0.3em) while denser Cyrillic stays tighter — set it per context so the
- * utilities never conflict. See DESIGN_SYSTEM.md §5.
- */
+// Short labels on compact feed cards. Set tracking per label.
 export const KICKER_CLASS = "font-mono uppercase text-muted";
 
 /**
- * The editorial standfirst/deck recipe — the serif display face in italic, used
+ * The editorial standfirst/deck recipe — the serif display face, used
  * for the hero's lead line (primary tier only). Compose with a size per context.
  */
-export const DECK_CLASS = "font-serif italic leading-snug text-ink/85";
+export const DECK_CLASS = "font-serif leading-[1.38] text-ink";

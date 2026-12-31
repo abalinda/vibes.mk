@@ -27,15 +27,9 @@ This system is **extracted from the live codebase** (`app/globals.css`, `app/lay
 ## 2. Logo & wordmark
 
 - **Wordmark:** `VIBES.` — always **uppercase, with the trailing period.** The period is part of the mark; don't drop it.
-- **Type treatment:** Alegreya (the `.font-serif` display face), `font-black`, `tracking-tighter`. Responsive size `text-3xl md:text-5xl`.
-- **App/icon logo:** `public/logo_homepage.png`. In the navbar the hamburger icon (`public/hamburger-menu.svg`) cross-fades to the logo on hover.
-- **Voice in metadata:** "Vibes — Твои вести, секој ден."
-
-```tsx
-<h1 className="font-serif text-3xl md:text-5xl font-black tracking-tighter">VIBES.</h1>
-```
-
-**Don't:** lowercase it, remove the period, set it in Inter/mono, add gradients or drop-shadows, or letter-space it loosely.
+- The live masthead in `app/_components/navigation.tsx` centers the Alegreya wordmark between equal-width columns. Its weight is 865. The logo links to the homepage. Reserve the page’s `h1` for its headline.
+- Use the current ink color for the menu, search, save and theme icons. The app icon lives in `public/logo_homepage.png`.
+- The tagline is „Твои вести, секој ден“.
 
 ---
 
@@ -50,13 +44,13 @@ The palette is deliberately tiny: **paper + ink + one yellow**, with electric bl
 | **Paper** | `#FDFBF7` | The universal background ("paper" feel). Also the PWA `theme-color`. Page bg, nav, drawers, modals. |
 | **Paper (alt)** | `#F8F6F0` | Rare slightly-deeper paper for subtle layering. |
 | **Ink** | `#000000` / `neutral-900` | Borders, text, the "invert" hover fill. Body text is `text-neutral-900`. |
-| **Signature Yellow** | `#FFD300` → `bg-accent` | **The brand accent.** CTAs, the "Најново" pill, hover accents, "read more" underline, the **ray-burst** mark (§6), active highlights. Use it sparingly and on purpose — it's the loudest thing on the page. Apply via `bg-accent`/`text-accent`/`border-accent`. |
+| **Signature Yellow** | `#FFD300` → `bg-accent` | The lead selection button, active navigation underline, ray-burst and selected calls to action. Use black text on yellow. |
 | **Electric Blue** | `#002CFF` → `text-link` | Interactive/source accent: source labels, link hover (`group-hover:text-link`), blog-body links. |
 | **Alert** | `#f26d6d` → `bg-alert` | The **ВАЖНО / Тренд** urgency semantic — the *one* sanctioned use of coral, as the alert variant of the signpost label (§7). Recipe is defined and documented; it goes live only when the curator emits an urgency flag. Never use coral for generic decoration. |
 
 ### Soft yellow fills (warm gradients / glows)
 
-Used for inviting panels (sign-in/up card, welcome modal glow). Always low-key, never as primary fills.
+Use subtle fills in sign-in panels. On the homepage the invitation to choose topics follows the news.
 
 | Hex | Use |
 |---|---|
@@ -84,7 +78,7 @@ Shadows are **hard, offset, zero-blur**, in near-transparent black. This is a de
 
 ### Dark mode (semantic tokens)
 
-Dark mode is **class-based**: `<html>` gets `.dark` from a no-flash inline script in `app/layout.tsx` (defaults to OS preference; the nav toggle persists a choice to `localStorage['vibes-theme']`). Colors are driven by **semantic CSS-variable tokens** defined in `app/globals.css` and exposed as Tailwind utilities through `@theme inline`.
+Dark mode is **class-based**: `<html>` gets `.dark` from a no-flash inline script in `app/layout.tsx` (defaults to light; the nav toggle persists a choice to `localStorage['vibes-theme']`). Colors are driven by **semantic CSS-variable tokens** defined in `app/globals.css` and exposed as Tailwind utilities through `@theme inline`.
 
 **Use these token utilities for all new UI** — they flip automatically, so you never hand-author a second set of dark colors:
 
@@ -119,16 +113,11 @@ Three families, each with a fixed job. They are wired in `app/layout.tsx` and ma
 |---|---|---|---|
 | **Alegreya** | `--font-display` | `.font-serif` | **Headlines & editorial.** Logo, hero/H2/H3 titles, big statements. A distinctive editorial serif with a real Macedonian-Cyrillic cut (incl. localized italics) and weights to 900. Almost always `font-black`/`font-bold`, tight tracking, tight leading. |
 | **Inter** | `--font-inter` | `.font-sans` | **UI & body.** Section labels, buttons, paragraphs, navigation, modal copy. |
-| **Geist Mono** | `--font-geist-mono` | `.font-geist-mono` (also Tailwind `font-mono`) | **Metadata, teasers & the label voice.** Dates, counters, source/category micro-labels, the signature UPPERCASE teaser line, and **all chrome labels/kickers** (the one "label voice" — see the kicker recipe below). |
+| **Geist Mono** | `--font-geist-mono` | `.font-geist-mono` | Short timestamps in the news list. Feed teasers use `.font-mono`. |
 
-### The headline recipe
-Alegreya, heavy, tight. Hero scales big; cards stay calmer.
-```tsx
-// Hero
-<h2 className="font-serif text-4xl md:text-5xl lg:text-6xl font-black leading-[0.9] break-words">…</h2>
-// Card / secondary
-<h3 className="font-serif text-xl md:text-2xl font-bold leading-tight">…</h3>
-```
+### Headlines
+
+Use Alegreya with tight spacing. The Edition lead is the only `h1`, at weight 795 with balanced wrapping and 1.045 line height. The two supporting stories have `h2` headings. Under the „Вести“ heading, list items use `h3`. See `app/_components/edition.tsx` for the responsive sizes.
 
 ### The teaser/metadata recipe (very distinctive — keep it consistent)
 **UPPERCASE, monospace, muted.** The teaser text helper *and* its type recipe live in **`lib/teaser.ts`** — import them, don't re-roll them:
@@ -139,47 +128,23 @@ import { getTeaserText, TEASER_CLASS } from "@/lib/teaser";
 ```
 Tracking is **capped at `0.12em`** — Cyrillic loses legibility past that at small sizes (it used to range 0.15–0.3em). Color is `text-muted` (theme-aware), so teasers no longer use fixed dark neutrals that vanished in dark mode. Short mono *labels* (dates, counters) may still use `tracking-widest`/`tracking-[0.2em]`.
 
-### The label voice — kickers & chrome
-The mono UPPERCASE "label voice" is the **single recipe for all chrome labels**: hero/section eyebrows, signpost labels, source micro-labels. It lives in `lib/teaser.ts` so chrome stays consistent:
-```tsx
-import { KICKER_CLASS } from "@/lib/teaser";
-// KICKER_CLASS = "font-mono uppercase text-muted"   (tracking set per context)
-<span className={`${KICKER_CLASS} text-[10px] tracking-[0.3em]`}>Избор на денот</span>
-```
-Tracking is deliberately **not** baked in: short labels can take `0.2–0.3em`, denser Cyrillic stays at `0.12em`. Set it per use so the `tracking-*` utilities never collide.
+### Labels and summaries
 
-### The standfirst / deck — PRIMARY tier only
-The hero's lead line is a **serif italic standfirst in natural case** (not the mono teaser). It reads as a magazine deck and visually marks the hero as the *primary* story, distinct from the mono-teaser cards (density tiers, §8). **Cards keep the mono teaser.**
-```tsx
-import { getStandfirstText, DECK_CLASS } from "@/lib/teaser";
-// DECK_CLASS = "font-serif italic leading-snug text-ink/85"
-<p className={`${DECK_CLASS} text-base md:text-lg max-w-2xl mx-auto`}>{getStandfirstText(post)}</p>
-```
+Use Inter for Edition section labels, actions and source names. Keep category names short. Apply uppercase with CSS only to the selection button and category labels. The list heading „Вести“ is a bold serif above a two-pixel rule.
 
-### Section headers
-Sans, black weight, uppercase, with a **thick underline** (`border-b-4 border-line`) and a small **ray-burst tick** (§6) — a core editorial signature.
-```tsx
-<h4 className="flex items-center gap-2 font-sans text-xs font-black uppercase tracking-widest border-b-4 border-line pb-2 mb-4">
-  <RayBurst className="h-3.5 w-3.5 text-accent shrink-0" /> Последни новости
-</h4>
-```
+Use `getStandfirstText(post)` and `DECK_CLASS` from `lib/teaser.ts` for the lead. The summary is upright Alegreya, natural case, with 1.38 line height. Keep it left-aligned at every width. Drop duplicated headlines, uppercase-only copy and feed boilerplate. If there is no additional detail, omit this paragraph. Other feeds retain their compact teaser treatment.
 
 ### Long-form (blog reader)
 Use the `.blog-body` class (defined in `globals.css`): serif, `line-height: 1.8`, links in `#002cff`, images `border-radius: 12px`.
 
-**Type don'ts:** no Alegreya (`.font-serif`) for body paragraphs or small UI; no sentence-case teasers (they're UPPERCASE mono); don't mix a fourth typeface; never load a font latin-only.
+Load the Cyrillic subset for all brand fonts. Reserve the display face for headings, the lead summary and long-form reading.
 
 ---
 
 ## 5. Borders, shape & surfaces
 
-- **Hairline borders are everywhere:** `border border-black` is the default frame for editorial elements (hero image, source badges, icon buttons, drawers). Hairlines between list items use `border-neutral-200`; column rules use `border-neutral-300`.
-- **Corners — two registers:**
-  - **Editorial / images:** **square corners** with a hard black border (`border border-black`, no radius). Hero, side-story thumbs, source badges.
-  - **Soft UI / chips:** rounded. `rounded-full` (pills, icon buttons, search input — **33 uses, the dominant chip shape**), `rounded-xl`/`rounded-2xl` (cards, panels, modals), `rounded-md`/`rounded-sm` (dropdowns, small buttons).
-- **Two card treatments** (both valid; pick by context):
-  1. **Editorial story** (homepage sidebars): no card container — image in a hard `border border-black` box + text, separated by `border-b border-neutral-200`.
-  2. **Feed card** (`/najnovo`): self-contained `rounded-xl border border-neutral-200 bg-white` with an offset shadow.
+- On the homepage, use an open layout with square, unframed photography. Separate stories with `border-ink/20` and use stronger rules for section changes. The „Вести“ list pairs headlines with photos on phones and stays text-only in the narrow desktop column.
+- The latest feed uses separate cards with `rounded-xl border border-line-soft bg-surface` and an offset shadow.
 
 ```tsx
 // Feed card shell (canonical)
@@ -194,7 +159,7 @@ Use the `.blog-body` class (defined in `globals.css`): serif, `line-height: 1.8`
 ### The one signature — the ray-burst mark
 Vibes has **one** identity mark: an abstract **ray-burst** (a "vibe" — a spark of rays around a solid core), an abstract Macedonian sun in the signature yellow. It is **not** the 16-ray Vergina sun (a politically contested symbol) — eight even rays, hard and geometric. Component: `app/_components/ray-burst.tsx`, drawn in `currentColor` so it picks up `text-accent`/ink and flips in dark mode.
 
-- **Hero (the memorable use):** the curated eyebrow — `<RayBurst className="h-3.5 w-3.5 text-accent" /> ИЗБОР НА ДЕНОТ` — **crowns** the lead story, sitting *above* the hero image (lifted out of the story link so the disclosure stays interactive).
+- The lead’s ray-burst sits inside the yellow selection button between the photograph and the headline. The button opens the disclosure in §7.
 - **The AI-curation mark:** the ray-burst doubles as Vibes' "curated by AI" glyph. Wherever curation/AI is surfaced, pair the ray-burst with the one-tap disclosure (§7) — this is how the *"hand/AI-curated"* promise (§1) becomes visible. Reuse this one mark for that meaning; don't invent a second AI icon.
 - **Supporting:** a small tick on section headers (§4); the empty-state graphic (muted, `text-neutral-300 dark:text-neutral-600`).
 - Keep it **intentional and rare** — it is the thing the page is remembered by. Don't sprinkle it as generic decoration.
@@ -214,11 +179,8 @@ Resting shadow is a small hard offset; on hover the element **lifts** (`-transla
 ### Motion
 - **Easing:** `cubic-bezier(0.22,1,0.36,1)` (expo-out, the default) and `cubic-bezier(0.33,1,0.68,1)`.
 - **Duration:** `200–400ms`. Micro-interactions 200ms; layout/expansion 300–400ms.
-- **Hero entrance (the orchestrated moment):** a staggered "rise" on load — `vibe-reveal` / `vibe-reveal-2` / `vibe-reveal-3` (eyebrow → headline → teaser), defined in `globals.css`. **Gated inside `@media (prefers-reduced-motion: no-preference)`** — reduced-motion users get the final state with no movement.
-- **Live pills:** the "Најново" pulse is **`md:motion-safe:animate-pulse`** — always gate looping motion with `motion-safe:`.
-- **Image hover:** `group-hover:scale-105` (700ms) on hero, `scale-[1.02]` on cards.
-- **Headline hover:** `group-hover:underline decoration-2 underline-offset-4`.
-- **"Read more" hover:** a yellow underline grows in — `border-b-2 border-transparent group-hover:border-accent`.
+- The homepage renders the entire lead immediately. Keep the masthead and „Најново“ link still.
+- Underline headlines on hover and give keyboard focus a visible outline.
 
 Respect `prefers-reduced-motion` for **all** looping/large animations — gate with the `motion-safe:` variant or a `no-preference` block.
 
@@ -258,13 +220,7 @@ Copy these. They are the canonical building blocks — extend them, don't replac
 ### Pills & chips
 
 ```tsx
-// Live category pill — "Најново" (yellow)
-<span className="px-3 py-1 rounded-full border border-line bg-accent text-black
-  text-sm font-bold uppercase tracking-widest shadow-[3px_3px_0_var(--shadow)] md:motion-safe:animate-pulse">Најново</span>
-
-// Source badge (editorial) — inverts on hover
-<span className="inline-block border border-line px-2 py-0.5 text-xs font-bold uppercase tracking-widest
-  hover:bg-ink hover:text-paper transition-colors">{source}</span>
+// Use badges only inside feed cards. The Edition source is plain text.
 
 // Freshness badge — "Тазе" (yellow) vs time (ink)
 <span className="text-[10px] font-black uppercase tracking-widest rounded-full px-2 py-1
@@ -287,14 +243,9 @@ import { RayBurst } from "./_components/ray-burst";
 ```
 > Inherits `currentColor`; size with `h-`/`w-`. One memorable use (the hero), small supporting ticks elsewhere — never decorative spam.
 
-### AI-curation disclosure
-Vibes is AI-curated — **say so, in one tap.** A small "?" beside a curation label opens a plain-language panel (`app/_components/ai-disclosure.tsx`). Render it as a **sibling** of the story link (like Share), never nested inside the anchor.
-```tsx
-import { AiDisclosure } from "./_components/ai-disclosure";
-<AiDisclosure />   // lives in the hero eyebrow, beside ИЗБОР НА ДЕНОТ
-```
-Canonical copy — truthful: we *select & summarize* and always link the source; we do **not** claim per-article editor review:
-> **Курирано со ВИ** · „Vibes користи вештачка интелигенција за да избере и резимира вести од македонски извори. Изворот е секогаш означен — допри „Прочитај повеќе“ за целата приказна.“
+### How the selection works
+
+Use `<AiDisclosure label="Избор на денот" />` on the homepage and `label="Издвоено"` on category pages. The entire label opens a native dialog titled „Како ги избираме вестите?“. The copy in `app/_components/ai-disclosure.tsx` describes selection and summaries from available excerpts, possible human selection of a lead and where to read the original. Blog posts carry the label „Блог“.
 
 ### Signpost label (incl. the ВАЖНО / alert variant)
 A bold mono label that fronts curated copy to make it scannable (the Axios "why-it-matters" pattern). One shape; **tone via the left rule**, keeping the text ink (accessible). The **alert** rule is the one sanctioned use of coral (§3):
@@ -315,19 +266,15 @@ A bold mono label that fronts curated copy to make it scannable (the Axios "why-
 ```
 > **Focus ring is yellow** (`focus:ring-accent/60`). Use this for all focusable inputs.
 
-### Share
+### Sharing and bookmarks
 
-`<ShareButton url={…} title={…} />` (`app/_components/share-button.tsx`) uses the **Web Share API** on mobile and falls back to a brand-styled menu (Copy link, WhatsApp, Viber, Facebook, Telegram, X, LinkedIn, Email). Variants: `icon` (compact circle for cards/overlays) and `pill` (icon + "Сподели" for article headers). It captures a PostHog `share_clicked` event with the method.
-- **`url`** is a path (`/blog/12`) or an absolute source URL — `toAbsoluteUrl` (`lib/share.ts`) resolves it. Share the **canonical vibes URL for our own content** (blog) and the **source link for external stories** (best social preview).
-- Story cards are wrapped in anchors, so render `ShareButton` as a **sibling overlay** (`absolute right-3 top-3 z-20`) of the card link — never nested inside it (keeps valid HTML; the button also calls `preventDefault`/`stopPropagation`). The host's outer wrapper must **not** be `overflow-hidden`, or the menu clips.
-- The reading view (`app/blog/[id]`) pairs the pill share with a `ReadingProgress` bar (`app/_components/reading-progress.tsx`) — a thin `bg-accent` top bar that fills on scroll.
+Place actions alongside each story link, outside the anchor. Edition uses `variant="inline"` with 44 px tap targets. A single headline link extends across each article. The label, save and share buttons sit above the clickable area as siblings. The list keeps its bookmark action. The lead and supporting stories also offer sharing.
 
-### Modals, drawers & panels
+Use the source link for external stories and the canonical blog URL for original writing. `ShareButton` offers native sharing where available, an accessible dialog on Edition and the existing menu for `icon` and `pill` variants elsewhere. `EditionBookmarks` loads the signed-in reader’s saved IDs once for the displayed selection. Signed-out readers can open sign-in from a bookmark.
 
-- **Overlay:** `bg-black/20` (drawer) to `bg-black/50` (modal) + `backdrop-blur-sm`.
-- **Surface:** `bg-paper border border-line` + a big offset shadow (`shadow-[14px_14px_0_var(--shadow)]`), `rounded-2xl` for modals, square-edged for the slide-in drawer.
-- **Invite panels:** add a soft yellow radial/linear glow (see §3 soft fills).
-- **Z-index ladder (keep consistent):** content `z-20` → sticky nav `z-50` → drawer `z-[60]` → search dropdown `z-[70]` → welcome modal `z-[80]`.
+### Dialogs
+
+Use `showModal()` on named native dialogs for navigation, search, sharing and the selection explanation. Include a close button. Support Escape, focus return and scroll containment. Search on the archive page focuses the existing field. Keep the Edition homepage free of automatic sign-up overlays.
 
 ### Message page (error, not found)
 `<MessagePage title text>` (`app/_components/message-page.tsx`): site navigation, the muted ray-burst (§6 empty-state size), one serif headline, one sentence, and a PRIMARY + GHOST button pair as children. Used by `app/error.tsx` and `app/not-found.tsx`. Say what happened and what to do next; no jokes, no error codes.
@@ -345,7 +292,7 @@ bg-surface-2 rounded-sm`; fill: `bg-accent border-r border-line`, width =
 percentage (min 2% so a bar is always visible). Label: mono UPPERCASE
 `tracking-[0.2em]`; picked categories get a `★`. Never animate the fill.
 
-**Collapsible variant:** on the «Твои Вести» feed page the card is a native
+**Collapsible variant:** on the «Твои вести» feed page the card is a native
 `<details defaultCollapsed>` disclosure — closed by default, `<summary>` holds
 the «Твојот вајб» heading + an «Отвори» mono hint (hidden when open) and a
 chevron that rotates via `group-open:rotate-180`. Drop the native marker with
@@ -353,7 +300,7 @@ chevron that rotates via `group-open:rotate-180`. Drop the native marker with
 outline for keyboard users. On `/profil` the card stays expanded.
 
 ### Selectable category card (wizard)
-Toggle card used in the «Твои Вести» wizard (`app/tvoi-vesti/vibe-wizard.tsx`).
+Toggle card used in the «Твои вести» wizard (`app/tvoi-vesti/vibe-wizard.tsx`).
 Unselected: `bg-surface-2 border border-line`; selected: `bg-accent
 text-black shadow-[6px_6px_0_var(--shadow)] -translate-y-0.5` with a mono
 `✓ Избрано` micro-label. Always toggled via `<button aria-pressed>`.
@@ -368,22 +315,21 @@ The blog editor (`app/admin/blog/[id]/editor.tsx`) drops the site nav for a **fo
 
 ## 8. Layout & grid
 
-- **Container widths:** content `max-w-[1500px]`, category bar `max-w-[1400px]`, navbar `max-w-[1350px]`, all centered `mx-auto`.
-- **Page padding:** `px-4 md:px-8` (nav) / `px-5 md:px-10` (content). Always give mobile breathing room.
-- **The editorial grid (homepage):** 12-col on `lg`, split **3 / 6 / 3** — left "Последни новости" sidebar, center hero + 2 secondary heroes, right "Останати приказни" sidebar. Columns separated by `border-line-soft` rules. Stacks to one column on mobile with explicit `order-*` (hero first).
-- **The hero is a thesis.** The lead story carries a curated eyebrow — the ray-burst mark + "Избор на денот" — and an orchestrated staggered reveal (§6), to dramatize that the story is *chosen*, not dumped. Keep the hero about curation, not just a big headline.
-- **Feed grid (`/najnovo`):** `grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4`.
-- **Sticky nav:** `sticky top-0 z-50 border-b border-line bg-paper`.
+- **Edition A** uses `.edition-width` to align the masthead, navigation, stories and footer at a maximum of 83.5rem. The masthead scrolls away with the page. The category strip scrolls horizontally and reveals the active category. Search, saved articles and the drawer are available at all widths.
+- `selectEdition` in `lib/edition.ts` returns one lead, up to two supporting articles and up to nine news items in the same order on every screen. A featured story appears once. A sparse category drops the unused column.
+- Through **720 px**, stack the stories and center „Избор на денот“ and the lead headline on the page. Keep save and share on the right and the summary, attribution, supporting headlines and list left-aligned. At 721 px, align the label and headline left and move the news column beside the lead. At 913 px, place the two supporting stories side by side. When the list has eight or nine items, its last two or three continue across the desktop page.
+- Label publication times using `Europe/Skopje`. Show the date on older items and include the year if needed. Label an ingestion time „Додадено во“ or „Додадено на“. Omit unknown dates.
+- The latest feed (`/najnovo`) keeps its own grid. The category archive link keeps the active filter.
 
 ---
 
 ## 9. Imagery
 
-- **Aspect ratios by context:** hero `aspect-video`, secondary hero `aspect-[4/3]`, feed card `aspect-[16/9]`, side-story thumb `aspect-[16/10]` (`w-32`). Always `object-cover`.
-- **Frame:** editorial images sit in a hard `border border-black` box; feed images use `border-neutral-200`.
-- **Always set** `loading` (eager for hero, lazy below the fold), `decoding="async"`, and **`referrerPolicy="no-referrer"`** (sources block hotlinking otherwise).
-- **Missing-image placeholder:** centered `Vibes.mk` / `VIBES` watermark in `font-mono uppercase tracking-[0.3em] text-neutral-400` on `bg-neutral-100`. Never show a broken image: use `<StoryImage src alt fallback>` (`app/_components/story-image.tsx`) for pictures from other sites. It shows the fallback when the image is missing or fails to load.
-- Hover: subtle zoom (`group-hover:scale-105`).
+- The Edition lead is cropped to 2.16 on desktop, 1.57 on smaller tablets and 1.65 on phones. Supporting photos are 1.84 on desktop and square on narrower screens. Use `object-cover`.
+- `EditionImage` removes failed or undersized photos, including cached images. The lead needs at least 360 × 160 pixels. Supporting photos need 160 × 90. Let the headline carry a story without a suitable image. Keep the text column free of decorative placeholders.
+- In other feeds, use `<StoryImage src alt fallback>` from `app/_components/story-image.tsx` to show the branded fallback for missing or failed images.
+- Through 720 px, every „Вести“ row, including the final rows, uses a right-aligned 4:3 thumbnail at 29% of the row width, up to 140 px. Let longer headlines wrap below it. Keep the time, publisher and bookmark above the headline. Images under 96 × 64 pixels, missing images and failed requests leave the headline the full width.
+- Load the lead eagerly with high priority and all other photos lazily. Use low priority for list thumbnails, asynchronous decoding and `referrerPolicy="no-referrer"`. Use empty alternative text for decorative photos where the adjacent headline names the link.
 
 ---
 
@@ -398,20 +344,19 @@ The blog editor (`app/admin/blog/[id]/editor.tsx`) drops the site nav for a **fo
 | Brand tagline | "Твои вести, секој ден" |
 | Fresh (<15 min) | **Тазе** |
 | Relative time | "пред {n} минути / часа / дена" |
-| Date | "31 дек. 2026" / "31 дек. 2026, 11:06" via `formatDateMk` (`lib/time.ts`), never `toLocaleDateString("mk-MK")` |
-| Read article (editorial) | "Прочитај повеќе →" |
-| Open article (feed) | "Отвори →" |
-| Load more | "Уште вести →" / "Вчитуваме уште вести…" |
-| Counter | "Прикажани {n} / {total}" |
-| Sign-in invite | "Вклучи се", "Управувај со твоите вести, сочувај написи и добиј персонализирани вибрации." |
-| Empty state | "Нема пронајдени приказни" |
-| Error | "Нешто тргна наопаку" / "Пробај повторно" |
-| Not found | "Страницата не е пронајдена" |
-| Welcome | "Еј, добредојде на Vibes!" |
-| Sections | "Последни новости", "Останати приказни", "Архива", "Најново" |
-| Hero curated eyebrow | "Избор на денот" |
+| Compact date outside the Edition | „31 дек. 2026“ / „31 дек. 2026, 11:06“ via `formatDateMk` in `lib/time.ts` |
+| Lead source | „Прочитај на {извор}“ |
+| First list of stories | „Вести“ on the homepage, the category name on filtered pages |
+| Go to the latest feed | „Види ги најновите вести“ |
+| Filtered archive | „Сите вести од рубриката“ or „Сите написи“ for the blog |
+| Load another batch after an existing list | „Уште вести“ / „Вчитуваме уште вести…“ |
+| Sign-in invite | „Најави се за да избереш теми и да зачувуваш вести.“ |
+| Sections | „Избор“, „Најново“, „Твои вести“, „Зачувано“, „Архива“ |
+| Selection label | „Избор на денот“ on the homepage and „Издвоено“ on category pages |
+| Topic selection | „Избери теми што те интересираат“ |
+| Retry | „Пробај повторно“ |
 
-Buttons/labels are **UPPERCASE**; headlines are sentence-case Alegreya; teasers are UPPERCASE mono.
+Review Macedonian labels in context. Use sentence case and Cyrillic accents such as „Сѐ“ and „нѐ“. Check the first visit, empty states and screen reader labels.
 
 ---
 
@@ -421,7 +366,7 @@ Buttons/labels are **UPPERCASE**; headlines are sentence-case Alegreya; teasers 
 - **Focus:** visible focus on all interactive elements — yellow ring for inputs (`focus:ring-accent/60`), `focus-visible:outline-[color:var(--ink)]` for buttons. Never remove focus styling.
 - **Contrast:** ink-on-paper and black-on-yellow are AA-strong — keep them. Be careful with `text-neutral-400/500` on `#FDFBF7` for anything essential (it's for de-emphasis only).
 - **Modals/drawers:** trap `Escape` to close and lock body scroll (`overflow: hidden`) — match existing patterns.
-- Respect `prefers-reduced-motion` for **all** looping/large animations — gate with `motion-safe:` (e.g. `md:motion-safe:animate-pulse`) or a `no-preference` media query (the hero `vibe-reveal`). Teaser tracking is capped at `0.12em` for Cyrillic legibility (§4).
+- Respect `prefers-reduced-motion`. Gate looping or large animations with `motion-safe:` or a `no-preference` media query. Keep Cyrillic teaser tracking at 0.12em or less.
 
 ---
 
@@ -454,7 +399,7 @@ Buttons/labels are **UPPERCASE**; headlines are sentence-case Alegreya; teasers 
 
 Screenshots of the canonical states keep this doc honest — capture and drop them in `web/DESIGN_SYSTEM_assets/` and link them here:
 
-- [ ] Homepage hero (light **and** dark) — curated eyebrow + ray-burst, headline, teaser.
+- [ ] Edition at 320, 390, 720, 721, 1024 and 1440 px in light and dark. Check the lead with and without a suitable image, centered phone label and headline, separate save and share targets, left-aligned summary and identical story order.
 - [ ] A feed card (`/najnovo`) at rest and on hover (the offset-shadow lift).
 - [ ] The ray-burst mark at its three sizes (hero eyebrow, section tick, empty state).
 - [ ] One **do vs. don't**: token utilities vs. raw-hex literals; teaser at `0.12em` vs. the old wide tracking.

@@ -14,7 +14,7 @@ export const Footer = () => {
 
   return (
     <footer className="border-t border-line bg-paper">
-      <div className="mx-auto max-w-[1350px] px-5 md:px-10 py-12 md:py-14">
+      <div className="edition-width py-10 font-sans md:py-12">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-[1.5fr_1fr_1fr]">
           {/* Brand */}
           <div className="max-w-sm">
@@ -24,22 +24,21 @@ export const Footer = () => {
             >
               VIBES.
             </Link>
-            <p className="mt-3 text-sm font-sans leading-relaxed text-neutral-600 dark:text-neutral-300">
-              Македонски вести, внимателно курирани со вештачка интелигенција и
-              освежувани во текот на целиот ден.
+            <p className="mt-3 text-sm font-sans leading-relaxed text-muted">
+              Вести од македонските медиуми. Изборот го обновуваме во текот на денот.
             </p>
           </div>
 
           {/* Navigation */}
-          <nav className="flex flex-col gap-3">
-            <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-neutral-400">
+          <nav aria-label="Навигација во подножјето" className="flex flex-col gap-3">
+            <span className="text-xs font-bold uppercase tracking-[0.1em] text-muted">
               Навигација
             </span>
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="w-fit text-sm font-sans text-neutral-700 dark:text-neutral-300 transition-colors hover:text-ink"
+                className="w-fit text-sm font-sans text-muted transition-colors hover:text-ink"
               >
                 {link.label}
               </Link>
@@ -48,8 +47,8 @@ export const Footer = () => {
 
           {/* Social */}
           <div className="flex flex-col gap-3">
-            <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-neutral-400">
-              Следи нè
+            <span className="text-xs font-bold uppercase tracking-[0.1em] text-muted">
+              Следи нѐ
             </span>
             <div className="flex items-center gap-2">
               <FooterIcon href="https://www.instagram.com/vibes.mkd" label="Instagram">
@@ -63,11 +62,11 @@ export const Footer = () => {
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-line-soft pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-neutral-500 dark:text-neutral-400">
+          <p className="text-xs font-geist-mono uppercase tracking-[0.08em] text-muted">
             © {year} Vibes.mk
           </p>
-          <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-neutral-400 dark:text-neutral-500">
-            Курирано со вештачка интелигенција
+          <p className="text-xs font-geist-mono uppercase tracking-[0.08em] text-muted">
+            Избрано со помош на вештачка интелигенција
           </p>
         </div>
       </div>

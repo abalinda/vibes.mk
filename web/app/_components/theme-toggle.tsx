@@ -1,7 +1,6 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import posthog from 'posthog-js';
 
 const STORAGE_KEY = 'vibes-theme';
@@ -34,66 +33,32 @@ const applyTheme = (dark: boolean) => {
   }
 };
 
-type ThemeToggleProps = {
-  /** "icon" = compact circular button (nav bar); "row" = full-width labeled row (drawer). */
-  variant?: 'icon' | 'row';
-  className?: string;
+// Both the drawer and the masthead read the class set by the no-flash script.
+const subscribe = (notify: () => void) => {
+  const observer = new MutationObserver(notify);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
 };
 
-export function ThemeToggle({ variant = 'icon', className = '' }: ThemeToggleProps) {
-  const [mounted, setMounted] = useState(false);
-  const [isDark, setIsDark] = useState(false);
-
-  // The no-flash script already set the class before paint; read it on mount.
-  useEffect(() => {
-    setIsDark(document.documentElement.classList.contains('dark'));
-    setMounted(true);
-  }, []);
-
-  const toggle = () => {
-    const next = !isDark;
-    setIsDark(next);
-    applyTheme(next);
-    try {
-      posthog.capture('theme_toggled', { theme: next ? 'dark' : 'light' });
-    } catch {
-      // analytics is best-effort
-    }
-  };
-
-  const label = isDark ? 'Светла тема' : 'Темна тема';
-
-  if (variant === 'row') {
-    return (
-      <button
-        type="button"
-        onClick={toggle}
-        aria-pressed={isDark}
-        aria-label={label}
-        className={`group flex w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 shadow-[6px_6px_0_var(--shadow)] transition-all hover:-translate-y-0.5 ${className}`}
-      >
-        <span className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-ink" suppressHydrationWarning>
-            {mounted && isDark ? <MoonIcon /> : <SunIcon />}
-          </span>
-          <span className="text-[11px] font-bold uppercase tracking-[0.28em] text-ink" suppressHydrationWarning>
-            {mounted ? label : 'Тема'}
-          </span>
-        </span>
-      </button>
-    );
-  }
-
+export function ThemeToggle({ variant = "icon", className = "" }: { variant?: "icon" | "row"; className?: string }) {
+  const dark = useSyncExternalStore(subscribe, () => document.documentElement.classList.contains("dark"), () => false);
+  const label = dark ? "Светла тема" : "Темна тема";
+  const style = variant === "row"
+    ? "flex min-h-12 w-full items-center gap-3 border-b border-ink/20 text-sm font-medium"
+    : "size-11 shrink-0 place-items-center";
   return (
     <button
       type="button"
-      onClick={toggle}
-      aria-pressed={isDark}
       aria-label={label}
       title={label}
-      className={`flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-all hover:bg-accent hover:text-black hover:shadow-[4px_4px_0_var(--shadow)] ${className}`}
+      className={`${style} text-ink hover:bg-ink/5 ${className}`}
+      onClick={() => {
+        applyTheme(!dark);
+        posthog.capture("theme_toggled", { theme: dark ? "light" : "dark" });
+      }}
     >
-      <span suppressHydrationWarning>{mounted && isDark ? <MoonIcon /> : <SunIcon />}</span>
+      {dark ? <SunIcon /> : <MoonIcon />}
+      {variant === "row" && label}
     </button>
   );
 }

@@ -10,50 +10,57 @@ import { CATEGORY_LABELS } from "@/lib/categories";
 export function SavedList({ initial }: { initial: SavedPost[] }) {
   const [items, setItems] = useState(initial);
 
+  const [failed, setFailed] = useState(false);
   const unsave = async (postId: number) => {
-    const removed = items.find((p) => p.id === postId);
+    const index = items.findIndex(p => p.id === postId);
+    const removed = items[index];
+    setFailed(false);
     setItems((prev) => prev.filter((p) => p.id !== postId)); // optimistic
-    const result = await toggleBookmark(postId);
+    const result = await toggleBookmark(postId).catch(() => null);
     // toggleBookmark returns { saved: false } on successful unsave; anything
     // else means it failed (null) or unexpectedly re-saved — restore the row.
     if (removed && (result === null || result.saved)) {
-      setItems((prev) => [removed, ...prev]);
+      setItems((prev) => [...prev.slice(0, index), removed, ...prev.slice(index)]);
+      setFailed(true);
     }
   };
 
   if (items.length === 0) {
     return (
-      <p className="text-sm text-neutral-500 border-2 border-dashed border-line-soft rounded-lg bg-surface-2 px-6 py-10 text-center">
-        Уште немаш зачувани написи. Кликни на ознаката на било која картичка.
+      <p className="border-y border-ink/20 py-8 text-center text-muted">
+        Сѐ уште немаш зачувани вести. Избери ја ознаката за зачувување до насловот.
       </p>
     );
   }
 
   return (
-    <ul className="flex flex-col divide-y divide-line-soft border border-line rounded-xl bg-surface shadow-[6px_6px_0_var(--shadow)]">
-      {items.map((post) => (
-        <li key={post.id} className="flex items-center gap-4 p-4">
-          <div className="min-w-0 flex-1">
-            <ArticleLink post={post} feed="profile" className="group block">
-              <span className="block truncate font-serif text-base font-bold text-ink group-hover:underline">
-                {post.title}
+    <>
+      {failed && <p role="alert" className="mb-3">Промената не е зачувана. Пробај повторно.</p>}
+      <ul className="flex flex-col divide-y divide-ink/20 border-y border-ink">
+        {items.map((post) => (
+          <li key={post.id} className="flex flex-wrap items-center gap-3 py-4">
+            <div className="min-w-0 flex-1">
+              <ArticleLink post={post} feed="profile" className="group block">
+                <span className="block font-serif text-xl leading-tight font-bold text-ink group-hover:underline">
+                  {post.title}
+                </span>
+              </ArticleLink>
+              <span className="mt-2 block text-sm text-muted">
+                {(post.category && CATEGORY_LABELS[post.category as keyof typeof CATEGORY_LABELS]) ?? post.category ?? "Вести"}
+                {post.source && post.source !== 'Blog' ? ` · ${post.source}` : ""}
               </span>
-            </ArticleLink>
-            <span className="mt-1 block text-[10px] font-mono uppercase tracking-[0.2em] text-muted">
-              {(post.category && CATEGORY_LABELS[post.category as keyof typeof CATEGORY_LABELS]) ?? post.category ?? "Вести"}
-              {post.source ? ` · ${post.source}` : ""}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => unsave(post.id)}
-            aria-label="Отстрани од зачувани"
-            className="shrink-0 rounded-full border border-line bg-surface px-3 py-2 text-[10px] font-black uppercase tracking-[0.2em] transition-all hover:bg-ink hover:text-paper"
-          >
-            Отстрани
-          </button>
-        </li>
-      ))}
-    </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => unsave(post.id)}
+              aria-label={`Отстрани од зачуваните · ${post.title}`}
+              className="min-h-11 shrink-0 px-1 text-sm font-medium underline underline-offset-4 hover:text-link"
+            >
+              Отстрани
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
