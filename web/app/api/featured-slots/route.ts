@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { isAdminEmail } from "@/lib/admins";
+import { isAdminEmail, isLocalDevHost, verifiedEmail } from "@/lib/admins";
 
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
 const SLOT_IDS = ["main", "tech", "culture", "lifestyle", "business", "sports", "blog"];
@@ -56,20 +56,11 @@ const mapSlotRow = (row: Record<string, unknown>) => {
   };
 };
 
-const isLocalRequest = async() => {
-  const headerList = await headers();
-  const host = headerList.get("host") || "";
-  return host.startsWith("localhost") || host.startsWith("127.0.0.1");
-};
-
 const requireAdmin = async () => {
-  if (await isLocalRequest()) return { allowed: true, isLocal: true };
+  if (isLocalDevHost((await headers()).get("host"))) return { allowed: true, isLocal: true };
 
   const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress ||
-    user?.emailAddresses?.[0]?.emailAddress ||
-    null;
+  const email = verifiedEmail(user);
 
   if (!email || !isAdminEmail(email)) {
     return { allowed: false, isLocal: false };

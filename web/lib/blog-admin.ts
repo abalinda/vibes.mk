@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { isAdminEmail } from "@/lib/admins";
+import { isAdminEmail, isLocalDevHost, verifiedEmail } from "@/lib/admins";
 import { db } from "@/lib/db";
 
 export type BlogReview = { title: string; teaser: string; content_html: string; notes: string[] };
@@ -21,12 +21,11 @@ export type BlogDraft = {
   updatedAt: string;
 };
 
-/** Admin = Clerk email on the allow-list, or a localhost request (same rule as /admin). */
+/** Admin = Clerk email on the allow-list, or localhost under `next dev` (same rule as /admin). */
 export async function getAdmin(): Promise<{ email: string | null; name: string } | null> {
-  const host = (await headers()).get("host") || "";
-  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const isLocal = isLocalDevHost((await headers()).get("host"));
   const user = await currentUser().catch(() => null);
-  const email = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || null;
+  const email = verifiedEmail(user);
   if (!isLocal && !isAdminEmail(email)) return null;
   return { email, name: user?.fullName || user?.username || user?.firstName || email || "" };
 }

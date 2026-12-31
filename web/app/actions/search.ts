@@ -55,7 +55,7 @@ export async function searchPosts(input: SearchRequest): Promise<SearchResult[]>
     toDate = null,
   } = input;
 
-  const normalizedQuery = String(query ?? "").trim();
+  const normalizedQuery = String(query ?? "").trim().slice(0, 200);
   if (normalizedQuery.length < MIN_SEARCH_LENGTH) return [];
 
   // Each word must appear somewhere in the post, in any script and letter case.

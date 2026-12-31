@@ -23,7 +23,7 @@ export async function GET(
     const post = result.rows[0];
     const targetUrl = (post?.link as string | null) ?? null;
 
-    if (!targetUrl) {
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
       return NextResponse.redirect(new URL("/", request.url));
     }
 
